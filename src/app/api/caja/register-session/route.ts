@@ -275,7 +275,9 @@ async function requireCashSession() {
 export async function GET(request: NextRequest) {
   try {
     const staff = await requireCashSession();
-    const staffCanReopen = staff.roles.includes("ADMIN");
+    const staffCanReopen = staff.roles.some((role) =>
+      role === "ADMIN" || role === "CASHIER",
+    );
 
     const date = request.nextUrl.searchParams.get("date");
     const includeMovement =
@@ -387,7 +389,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "REOPEN") {
-      if (!staff.roles.includes("ADMIN")) {
+      if (!staff.roles.some((role) => role === "ADMIN" || role === "CASHIER")) {
         return NextResponse.json(
           { error: "Solo un administrador puede reabrir una caja cerrada." },
           { status: 403 },
