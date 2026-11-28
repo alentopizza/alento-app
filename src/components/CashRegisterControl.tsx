@@ -71,6 +71,7 @@ type SessionResponse = {
   previousCloseDate: string | null;
   openingLoansReceivable: number;
   history: CashRegisterSession[];
+  canReopen?: boolean;
 };
 
 const BILLS = [2000, 5000, 10000, 20000, 50000, 100000] as const;
@@ -146,6 +147,8 @@ export default function CashRegisterControl({
   const [openModal, setOpenModal] = useState(false);
   const [editingOpening, setEditingOpening] = useState(false);
   const [closeModal, setCloseModal] = useState(false);
+  const [reopenModal, setReopenModal] = useState(false);
+  const [reopenReason, setReopenReason] = useState("Cierre realizado por error");
   const [historySession, setHistorySession] =
     useState<CashRegisterSession | null>(null);
   const [openingBalance, setOpeningBalance] = useState("");
@@ -510,6 +513,48 @@ export default function CashRegisterControl({
           : editingOpening
             ? "No fue posible actualizar la apertura."
             : "No fue posible abrir la caja.",
+      );
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function reopenCash() {
+    if (actionBusy || !session || session.status !== "CLOSED") return;
+
+    const reason = reopenReason.trim();
+    if (reason.length < 5) {
+      setError("Escribe un motivo de al menos 5 caracteres.");
+      return;
+    }
+
+    setActionBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/caja/register-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "REOPEN",
+          sessionId: session.id,
+          reason,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "No fue posible reabrir la caja.");
+      }
+
+      setReopenModal(false);
+      setReopenReason("Cierre realizado por error");
+      setHistorySession(null);
+      await load();
+      onChanged?.();
+    } catch (actionError) {
+      setError(
+        actionError instanceof Error
+          ? actionError.message
+          : "No fue posible reabrir la caja.",
       );
     } finally {
       setActionBusy(false);
@@ -896,7 +941,21 @@ export default function CashRegisterControl({
               </div>
             </div>
 
-            <div className="flex items-center justify-end border-t border-neutral-100 pt-3 xl:border-l xl:border-t-0 xl:pl-3 xl:pt-0">
+            <div className="flex items-center justify-end gap-2 border-t border-neutral-100 pt-3 xl:border-l xl:border-t-0 xl:pl-3 xl:pt-0">
+              {data?.canReopen && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReopenReason("Cierre realizado por error");
+                    setError("");
+                    setReopenModal(true);
+                  }}
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-[14px] border border-red-200 bg-white px-3.5 alento-ui-label font-black text-red-700 shadow-[0_5px_14px_rgba(28,23,20,.06)] transition hover:-translate-y-0.5 hover:bg-red-50"
+                >
+                  <LockKeyhole className="h-4 w-4" strokeWidth={2} />
+                  Reabrir caja
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setHistorySession(session)}
@@ -1398,6 +1457,87 @@ export default function CashRegisterControl({
           </div>
         );
       })()}
+
+      {reopenModal && session?.status === "CLOSED" && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 p-3 backdrop-blur-[3px]"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !actionBusy) {
+              setReopenModal(false);
+            }
+          }}
+        >
+          <div className="w-full max-w-[560px] overflow-hidden rounded-[26px] border border-neutral-200 bg-white shadow-[0_30px_100px_rgba(0,0,0,.35)]">
+            <div className="flex items-start justify-between gap-4 border-b border-neutral-100 px-5 py-5 sm:px-6">
+              <div className="flex items-start gap-3">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-700">
+                  <LockKeyhole className="h-6 w-6" />
+                </span>
+                <div>
+                  <h2 className="text-[22px] font-black tracking-[-0.035em] text-neutral-950">
+                    Reabrir sesión de caja
+                  </h2>
+                  <p className="mt-1 alento-ui-label leading-5 text-neutral-500">
+                    Se volverá a abrir la misma sesión del {dateLabel(session.businessDate)}. La apertura original y los movimientos existentes se conservarán.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReopenModal(false)}
+                disabled={actionBusy}
+                aria-label="Cerrar"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-neutral-500 hover:bg-neutral-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6">
+              {error && (
+                <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 alento-ui-label font-bold text-red-700">
+                  {error}
+                </div>
+              )}
+
+              <label className="block alento-ui-label font-black text-neutral-800">
+                Motivo de la reapertura <span className="text-red-600">*</span>
+              </label>
+              <textarea
+                value={reopenReason}
+                onChange={(event) => setReopenReason(event.target.value.slice(0, 500))}
+                rows={3}
+                maxLength={500}
+                placeholder="Ej. Cierre realizado por error"
+                className="mt-2 w-full resize-none rounded-xl border border-neutral-200 bg-[#faf9f7] px-3.5 py-3 alento-ui-label text-neutral-900 outline-none focus:border-neutral-400"
+              />
+
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 alento-ui-label leading-5 text-amber-900">
+                Esta acción quedará registrada en Auditoría con el usuario, la fecha y el motivo. El cierre anterior se conservará en el historial de auditoría.
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse gap-2 border-t border-neutral-100 bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+              <button
+                type="button"
+                onClick={() => setReopenModal(false)}
+                disabled={actionBusy}
+                className="h-11 rounded-xl border border-neutral-200 bg-white px-5 alento-ui-label font-black text-neutral-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void reopenCash()}
+                disabled={actionBusy || reopenReason.trim().length < 5}
+                className="h-11 rounded-xl bg-[var(--brand-red)] px-5 alento-ui-label font-black text-white shadow-[0_8px_20px_rgba(226,26,34,.2)] disabled:cursor-not-allowed disabled:bg-neutral-300"
+              >
+                {actionBusy ? "Reabriendo..." : "Confirmar reapertura"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {openModal && (
         <div
