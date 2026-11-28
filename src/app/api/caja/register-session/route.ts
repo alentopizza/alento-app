@@ -377,6 +377,7 @@ export async function POST(request: NextRequest) {
 
     if (
       action !== "CLOSE" &&
+      action !== "REOPEN" &&
       !validDate(businessDate)
     ) {
       return NextResponse.json(
@@ -1051,6 +1052,29 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     if (error instanceof Response) return error;
+
+    if (
+      error instanceof Error &&
+      error.message.startsWith("OPEN_CASH_SESSION_EXISTS:")
+    ) {
+      const openDate = error.message.split(":")[1] || "";
+      return NextResponse.json(
+        {
+          error: `No se puede reabrir esta caja porque ya hay otra sesión abierta desde ${openDate}. Cierra primero la sesión activa.`,
+        },
+        { status: 409 },
+      );
+    }
+
+    if (
+      error instanceof Error &&
+      error.message === "CASH_SESSION_REOPEN_CONFLICT"
+    ) {
+      return NextResponse.json(
+        { error: "La sesión cambió mientras intentábamos reabrirla. Actualiza la página e inténtalo de nuevo." },
+        { status: 409 },
+      );
+    }
 
     if (
       error instanceof Error &&
