@@ -148,6 +148,7 @@ export default function CashRegisterControl({
   const [editingOpening, setEditingOpening] = useState(false);
   const [closeModal, setCloseModal] = useState(false);
   const [reopenModal, setReopenModal] = useState(false);
+  const [reopenSession, setReopenSession] = useState<CashRegisterSession | null>(null);
   const [reopenReason, setReopenReason] = useState("Cierre realizado por error");
   const [historySession, setHistorySession] =
     useState<CashRegisterSession | null>(null);
@@ -444,7 +445,7 @@ export default function CashRegisterControl({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "SAVE_CLOSE_DRAFT",
-          sessionId: session.id,
+          sessionId: reopenSession.id,
           businessDate: session.businessDate,
           draft: currentCloseDraft(),
         }),
@@ -520,7 +521,7 @@ export default function CashRegisterControl({
   }
 
   async function reopenCash() {
-    if (actionBusy || !session || session.status !== "CLOSED") return;
+    if (actionBusy || !reopenSession || reopenSession.status !== "CLOSED") return;
 
     const reason = reopenReason.trim();
     if (reason.length < 5) {
@@ -546,6 +547,7 @@ export default function CashRegisterControl({
       }
 
       setReopenModal(false);
+      setReopenSession(null);
       setReopenReason("Cierre realizado por error");
       setHistorySession(null);
       await load();
@@ -946,6 +948,7 @@ export default function CashRegisterControl({
                 <button
                   type="button"
                   onClick={() => {
+                    setReopenSession(session);
                     setReopenReason("Cierre realizado por error");
                     setError("");
                     setReopenModal(true);
@@ -1443,22 +1446,41 @@ export default function CashRegisterControl({
 
               <div className="flex shrink-0 items-center justify-between gap-3 border-t border-neutral-200 bg-white px-4 py-3 sm:px-5">
                 <p className="hidden alento-ui-label text-neutral-400 sm:block">
-                  Sesión cerrada · este detalle es únicamente de consulta.
+                  Sesión cerrada · detalle de consulta.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setHistorySession(null)}
-                  className="ml-auto h-11 rounded-xl bg-neutral-950 px-6 alento-ui-label font-black text-white"
-                >
-                  Cerrar detalle
-                </button>
+                <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                  {data?.canReopen && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReopenSession(historySession);
+                        setReopenReason("Cierre realizado por error");
+                        setError("");
+                        setReopenModal(true);
+                      }}
+                      className="h-11 rounded-xl border border-red-200 bg-white px-4 alento-ui-label font-black text-red-700 transition hover:bg-red-50"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <LockKeyhole className="h-4 w-4" />
+                        Reabrir esta caja
+                      </span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setHistorySession(null)}
+                    className="h-11 rounded-xl bg-neutral-950 px-6 alento-ui-label font-black text-white"
+                  >
+                    Cerrar detalle
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         );
       })()}
 
-      {reopenModal && session?.status === "CLOSED" && (
+      {reopenModal && reopenSession?.status === "CLOSED" && (
         <div
           className="fixed inset-0 z-[120] flex items-center justify-center bg-black/65 p-3 backdrop-blur-[3px]"
           onMouseDown={(event) => {
@@ -1478,7 +1500,7 @@ export default function CashRegisterControl({
                     Reabrir sesión de caja
                   </h2>
                   <p className="mt-1 alento-ui-label leading-5 text-neutral-500">
-                    Se volverá a abrir la misma sesión del {dateLabel(session.businessDate)}. La apertura original y los movimientos existentes se conservarán.
+                    Se volverá a abrir la misma sesión del {dateLabel(reopenSession.businessDate)}. La apertura original y los movimientos existentes se conservarán.
                   </p>
                 </div>
               </div>
