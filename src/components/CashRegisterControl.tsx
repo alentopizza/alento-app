@@ -445,7 +445,7 @@ export default function CashRegisterControl({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "SAVE_CLOSE_DRAFT",
-          sessionId: reopenSession.id,
+          sessionId: session.id,
           businessDate: session.businessDate,
           draft: currentCloseDraft(),
         }),
