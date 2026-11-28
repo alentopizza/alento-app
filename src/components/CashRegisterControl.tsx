@@ -537,7 +537,7 @@ export default function CashRegisterControl({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "REOPEN",
-          sessionId: session.id,
+          sessionId: reopenSession.id,
           reason,
         }),
       });
