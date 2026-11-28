@@ -274,7 +274,8 @@ async function requireCashSession() {
 
 export async function GET(request: NextRequest) {
   try {
-    await requireCashSession();
+    const staff = await requireCashSession();
+    const staffCanReopen = staff.roles.includes("ADMIN");
 
     const date = request.nextUrl.searchParams.get("date");
     const includeMovement =
@@ -346,6 +347,7 @@ export async function GET(request: NextRequest) {
         : null;
 
     return NextResponse.json({
+      canReopen: staffCanReopen,
       requestedBusinessDate: date,
       inheritedOpenSession,
       session: session ? serializeSession(session) : null,
@@ -381,6 +383,155 @@ export async function POST(request: NextRequest) {
         { error: "La fecha de caja no es válida." },
         { status: 400 },
       );
+    }
+
+    if (action === "REOPEN") {
+      if (!staff.roles.includes("ADMIN")) {
+        return NextResponse.json(
+          { error: "Solo un administrador puede reabrir una caja cerrada." },
+          { status: 403 },
+        );
+      }
+
+      const sessionId = Number(body?.sessionId);
+      const reason =
+        typeof body?.reason === "string" ? body.reason.trim().slice(0, 500) : "";
+
+      if (!Number.isInteger(sessionId) || sessionId <= 0) {
+        return NextResponse.json(
+          { error: "La sesión de caja que intentas reabrir no es válida." },
+          { status: 400 },
+        );
+      }
+
+      if (reason.length < 5) {
+        return NextResponse.json(
+          { error: "Escribe un motivo de al menos 5 caracteres para reabrir la caja." },
+          { status: 400 },
+        );
+      }
+
+      const session = await prisma.cashRegisterSession.findUnique({
+        where: { id: sessionId },
+      });
+
+      if (!session) {
+        return NextResponse.json(
+          { error: "No encontramos la sesión de caja que deseas reabrir." },
+          { status: 404 },
+        );
+      }
+
+      if (session.status !== "CLOSED") {
+        return NextResponse.json(
+          { error: "Esta sesión ya no está cerrada." },
+          { status: 409 },
+        );
+      }
+
+      const reopened = await prisma.$transaction(async (tx) => {
+        const activeSession = await tx.cashRegisterSession.findFirst({
+          where: { status: "OPEN" },
+          select: { id: true, businessDate: true },
+        });
+
+        if (activeSession) {
+          throw new Error(
+            `OPEN_CASH_SESSION_EXISTS:${activeSession.businessDate}`,
+          );
+        }
+
+        const changed = await tx.cashRegisterSession.updateMany({
+          where: { id: session.id, status: "CLOSED" },
+          data: {
+            status: "OPEN",
+            netMovement: null,
+            expectedClosingBalance: null,
+            closingCash: null,
+            closingNequi: null,
+            closingDaviplata: null,
+            closingCard: null,
+            closingDavivienda: null,
+            closingDenominations: Prisma.DbNull,
+            closingDraft: Prisma.DbNull,
+            closingDraftUpdatedAt: null,
+            closingLoanReceivable: null,
+            actualClosingBalance: null,
+            difference: null,
+            closeNote: null,
+            closedAt: null,
+            closedByName: null,
+          },
+        });
+
+        if (changed.count !== 1) {
+          throw new Error("CASH_SESSION_REOPEN_CONFLICT");
+        }
+
+        const updated = await tx.cashRegisterSession.findUniqueOrThrow({
+          where: { id: session.id },
+        });
+
+        await writeAuditLog(tx, {
+          actor: staffAuditActor(staff),
+          action: "CASH_SESSION_REOPENED",
+          entityType: "CASH_REGISTER_SESSION",
+          entityId: updated.id,
+          summary: `Caja ${updated.businessDate} reabierta. Motivo: ${reason}`,
+          before: {
+            status: session.status,
+            closedAt: session.closedAt,
+            closedByName: session.closedByName,
+            expectedClosingBalance:
+              session.expectedClosingBalance == null
+                ? null
+                : Number(session.expectedClosingBalance),
+            actualClosingBalance:
+              session.actualClosingBalance == null
+                ? null
+                : Number(session.actualClosingBalance),
+            difference:
+              session.difference == null ? null : Number(session.difference),
+            closingCash:
+              session.closingCash == null ? null : Number(session.closingCash),
+            closingNequi:
+              session.closingNequi == null ? null : Number(session.closingNequi),
+            closingDaviplata:
+              session.closingDaviplata == null
+                ? null
+                : Number(session.closingDaviplata),
+            closingCard:
+              session.closingCard == null ? null : Number(session.closingCard),
+            closingDavivienda:
+              session.closingDavivienda == null
+                ? null
+                : Number(session.closingDavivienda),
+            closingDenominations: session.closingDenominations,
+            closeNote: session.closeNote,
+          },
+          after: {
+            status: updated.status,
+            openedAt: updated.openedAt,
+            openedByName: updated.openedByName,
+          },
+          metadata: {
+            reason,
+            previousClosedAt: session.closedAt,
+            previousClosedByName: session.closedByName,
+          },
+          source: "api/caja/register-session",
+        });
+
+        return updated;
+      });
+
+      const movement = await movementBetween(reopened.openedAt, new Date());
+
+      return NextResponse.json({
+        session: serializeSession(reopened),
+        movement,
+        reopened: true,
+      });
     }
 
     if (action === "OPEN") {
