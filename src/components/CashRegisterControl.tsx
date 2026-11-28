@@ -8,6 +8,7 @@ import {
   Eye,
   Landmark,
   LockKeyhole,
+  LockKeyholeOpen,
   Pencil,
   Power,
   WalletCards,
@@ -63,6 +64,7 @@ type Movement = {
 
 type SessionResponse = {
   requestedBusinessDate: string;
+  canReopen?: boolean;
   inheritedOpenSession: boolean;
   session: CashRegisterSession | null;
   movement: Movement;
@@ -146,6 +148,9 @@ export default function CashRegisterControl({
   const [openModal, setOpenModal] = useState(false);
   const [editingOpening, setEditingOpening] = useState(false);
   const [closeModal, setCloseModal] = useState(false);
+  const [reopenModal, setReopenModal] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
+  const [reopenError, setReopenError] = useState("");
   const [historySession, setHistorySession] =
     useState<CashRegisterSession | null>(null);
   const [openingBalance, setOpeningBalance] = useState("");
@@ -511,6 +516,39 @@ export default function CashRegisterControl({
             ? "No fue posible actualizar la apertura."
             : "No fue posible abrir la caja.",
       );
+    } finally {
+      setActionBusy(false);
+    }
+  }
+
+  async function reopenCash() {
+    if (actionBusy || !session || !data?.canReopen || !reopenReason.trim()) return;
+    setActionBusy(true);
+    setReopenError("");
+    try {
+      const response = await fetch("/api/caja/register-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "REOPEN",
+          sessionId: session.id,
+          businessDate: session.businessDate,
+          closedAt: session.closedAt,
+          reason: reopenReason.trim(),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "No fue posible reabrir la caja.");
+      setReopenModal(false);
+      setReopenReason("");
+      setHistorySession(null);
+      setCloseDraftSessionId(null);
+      setCloseDraftStatus("IDLE");
+      setCloseDraftUpdatedAt(null);
+      await load();
+      onChanged?.();
+    } catch (actionError) {
+      setReopenError(actionError instanceof Error ? actionError.message : "No fue posible reabrir la caja.");
     } finally {
       setActionBusy(false);
     }
@@ -896,7 +934,18 @@ export default function CashRegisterControl({
               </div>
             </div>
 
-            <div className="flex items-center justify-end border-t border-neutral-100 pt-3 xl:border-l xl:border-t-0 xl:pl-3 xl:pt-0">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-neutral-100 pt-3 xl:border-l xl:border-t-0 xl:pl-3 xl:pt-0">
+              {data?.canReopen && (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => { setReopenReason(""); setReopenError(""); setReopenModal(true); }}
+                  className="flex h-11 items-center gap-2 rounded-[14px] bg-[var(--brand-red)] px-3 alento-ui-control font-bold text-white transition hover:brightness-105 disabled:opacity-50"
+                >
+                  <LockKeyholeOpen className="h-[18px] w-[18px]" />
+                  Reabrir caja
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setHistorySession(session)}
@@ -1398,6 +1447,30 @@ export default function CashRegisterControl({
           </div>
         );
       })()}
+
+      {reopenModal && session && (
+        <div className="fixed inset-0 z-[170] flex items-center justify-center bg-black/60 p-4 backdrop-blur-[3px]">
+          <div role="dialog" aria-modal="true" aria-labelledby="cash-reopen-title" className="w-full max-w-[460px] rounded-[26px] border border-neutral-200 bg-white p-5 shadow-[0_30px_90px_rgba(0,0,0,.28)]">
+            <div className="flex items-center gap-3">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600"><LockKeyholeOpen className="h-6 w-6" /></span>
+              <div>
+                <h3 id="cash-reopen-title" className="alento-ui-title font-black text-neutral-950">¿Reabrir caja?</h3>
+                <p className="alento-ui-label text-neutral-500">{dateLabel(session.businessDate)}</p>
+              </div>
+            </div>
+            <p className="mt-4 alento-ui-body text-neutral-700">Se conservarán la apertura y todos los movimientos. El cierre anterior quedará registrado en Auditoría y deberá realizarse un nuevo cuadre.</p>
+            <label className="mt-4 block alento-ui-label text-neutral-700">
+              Motivo de reapertura
+              <textarea autoFocus value={reopenReason} onChange={(event) => setReopenReason(event.target.value)} maxLength={1000} rows={3} disabled={actionBusy} placeholder="Cierre realizado por error" className="mt-2 w-full rounded-xl border border-neutral-200 p-3 alento-ui-body outline-none focus:border-neutral-400 disabled:opacity-50" />
+            </label>
+            {reopenError && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 alento-ui-control text-red-700">{reopenError}</p>}
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button type="button" disabled={actionBusy} onClick={() => setReopenModal(false)} className="h-11 rounded-xl border border-neutral-200 alento-ui-control text-neutral-700 disabled:opacity-50">Cancelar</button>
+              <button type="button" disabled={actionBusy || !reopenReason.trim()} onClick={() => void reopenCash()} className="min-h-11 rounded-xl bg-[var(--brand-red)] px-2 alento-ui-control font-bold text-white disabled:opacity-50">{actionBusy ? "Reabriendo..." : "Confirmar reapertura"}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {openModal && (
         <div

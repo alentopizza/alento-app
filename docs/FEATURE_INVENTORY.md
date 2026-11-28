@@ -35,7 +35,7 @@ Ante una discrepancia, revisar primero el código vigente, corregir el documento
 | `/clientes` | ADMIN / POS | CRM operativo | `docs/CUSTOMERS.md` |
 | `/interno/menu` | ADMIN | Administración del catálogo | `docs/MENU.md` |
 | `/cupones` | ADMIN | Cupones, estadísticas y visibilidad por canal POS/Carrito | `docs/COUPONS.md` |
-| `/caja` | ADMIN / CASHIER | Caja, ingresos, salidas, préstamos, nómina | `docs/PAYMENTS_AND_CASH.md` |
+| `/caja` | ADMIN / CASHIER | Caja, ingresos, salidas, préstamos, nómina; reapertura de caja del día solo ADMIN | `docs/PAYMENTS_AND_CASH.md` |
 | `/turnos` | ADMIN | Calendario y costo de turnos | `docs/SHIFTS.md` |
 | `/club-alento` | ADMIN | Configuración/administración de Club | `docs/CLUB_POINTS.md` |
 | `/notificaciones` | ADMIN | Push manual + automatizaciones WhatsApp | `docs/PUSH_NOTIFICATIONS.md` |

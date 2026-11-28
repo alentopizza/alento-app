@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireStaffSession } from "@/lib/auth";
 import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
+import { cashReopenBlockReason } from "@/lib/cashReopenPolicy";
 import {
   cashReceivedPaymentWhere,
   cashRefundWhere,
@@ -274,7 +275,7 @@ async function requireCashSession() {
 
 export async function GET(request: NextRequest) {
   try {
-    await requireCashSession();
+    const staff = await requireCashSession();
 
     const date = request.nextUrl.searchParams.get("date");
     const includeMovement =
@@ -347,6 +348,13 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       requestedBusinessDate: date,
+      canReopen: cashReopenBlockReason({
+        session,
+        today: todayBogota(),
+        isAdmin: staff.roles.includes("ADMIN"),
+        hasOpenSession: openSession != null,
+        hasLaterSession: session != null && history.some((item) => item.openedAt > session.openedAt || item.businessDate > session.businessDate),
+      }) === null,
       inheritedOpenSession,
       session: session ? serializeSession(session) : null,
       movement,
@@ -381,6 +389,76 @@ export async function POST(request: NextRequest) {
         { error: "La fecha de caja no es válida." },
         { status: 400 },
       );
+    }
+
+    if (action === "REOPEN") {
+      if (!staff.roles.includes("ADMIN")) {
+        return NextResponse.json({ error: "Solo un administrador puede reabrir la caja." }, { status: 403 });
+      }
+      const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
+      const sessionId = Number(body?.sessionId);
+      const expectedClosedAt = typeof body?.closedAt === "string" ? body.closedAt : "";
+      if (!reason || reason.length > 1000 || !Number.isSafeInteger(sessionId) || sessionId <= 0 || !expectedClosedAt) {
+        return NextResponse.json({ error: "Indica un motivo válido y selecciona la caja cerrada." }, { status: 400 });
+      }
+
+      const reopened = await prisma.$transaction(async (tx) => {
+        // Comparte el bloqueo con OPEN: no pueden aparecer dos sesiones activas.
+        await tx.$executeRaw`LOCK TABLE "CashRegisterSession" IN SHARE ROW EXCLUSIVE MODE`;
+        const session = await tx.cashRegisterSession.findUnique({ where: { id: sessionId } });
+        if (!session || session.businessDate !== businessDate || session.closedAt?.toISOString() !== expectedClosedAt) {
+          throw NextResponse.json({ error: "La sesión cambió. Actualiza Caja e intenta nuevamente." }, { status: 409 });
+        }
+        const openSession = await tx.cashRegisterSession.findFirst({ where: { status: "OPEN" }, select: { id: true } });
+        const laterSession = await tx.cashRegisterSession.findFirst({
+          where: { OR: [{ openedAt: { gt: session.openedAt } }, { businessDate: { gt: session.businessDate } }] },
+          select: { id: true },
+        });
+        const blocked = cashReopenBlockReason({
+          session,
+          today: todayBogota(),
+          isAdmin: true,
+          hasOpenSession: openSession != null,
+          hasLaterSession: laterSession != null,
+        });
+        if (blocked) throw NextResponse.json({ error: blocked }, { status: 409 });
+
+        const updated = await tx.cashRegisterSession.update({
+          where: { id: session.id },
+          data: {
+            status: "OPEN",
+            closedAt: null,
+            closedByName: null,
+            netMovement: null,
+            expectedClosingBalance: null,
+            closingCash: null,
+            closingNequi: null,
+            closingDaviplata: null,
+            closingCard: null,
+            closingDavivienda: null,
+            closingDenominations: Prisma.DbNull,
+            closingDraft: Prisma.DbNull,
+            closingDraftUpdatedAt: null,
+            closingLoanReceivable: null,
+            actualClosingBalance: null,
+            difference: null,
+            closeNote: null,
+          },
+        });
+        await writeAuditLog(tx, {
+          actor: staffAuditActor(staff),
+          action: "CASH_SESSION_REOPENED",
+          entityType: "CASH_REGISTER_SESSION",
+          entityId: session.id,
+          summary: `Caja ${session.businessDate} reabierta por corrección de cierre.`,
+          before: serializeSession(session),
+          after: serializeSession(updated),
+          metadata: { reason },
+          source: "api/caja/register-session",
+        });
+        return updated;
+      });
+      return NextResponse.json({ session: serializeSession(reopened) });
     }
 
     if (action === "OPEN") {
@@ -454,6 +532,14 @@ export async function POST(request: NextRequest) {
         openingAvailableBalance + openingLoanReceivable;
 
       const session = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`LOCK TABLE "CashRegisterSession" IN SHARE ROW EXCLUSIVE MODE`;
+        const conflicting = await tx.cashRegisterSession.findFirst({
+          where: { OR: [{ status: "OPEN" }, { businessDate }] },
+          select: { id: true },
+        });
+        if (conflicting) {
+          throw NextResponse.json({ error: "Ya existe una caja abierta o una sesión para esta fecha. Actualiza Caja." }, { status: 409 });
+        }
         const created = await tx.cashRegisterSession.create({
           data: {
             businessDate,
@@ -803,6 +889,12 @@ export async function POST(request: NextRequest) {
         actualClosingBalance - expectedClosingBalance;
 
       const closed = await prisma.$transaction(async (tx) => {
+        // No aplicar un cierre calculado sobre una sesión que ya cambió.
+        await tx.$executeRaw`LOCK TABLE "CashRegisterSession" IN SHARE ROW EXCLUSIVE MODE`;
+        const current = await tx.cashRegisterSession.findUnique({ where: { id: session.id } });
+        if (!current || current.status !== "OPEN" || current.updatedAt.getTime() !== session.updatedAt.getTime()) {
+          throw NextResponse.json({ error: "La caja cambió durante el cierre. Actualiza y vuelve a confirmar." }, { status: 409 });
+        }
         const updated = await tx.cashRegisterSession.update({
           where: { id: session.id },
           data: {

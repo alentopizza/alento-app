@@ -13,6 +13,7 @@ const ACTION_LABELS: Record<string, string> = {
   CASH_SESSION_OPENED: "Caja abierta",
   CASH_OPENING_UPDATED: "Apertura de caja actualizada",
   CASH_SESSION_CLOSED: "Caja cerrada",
+  CASH_SESSION_REOPENED: "Caja reabierta",
   CASH_INCOME_CREATED: "Ingreso de caja registrado",
   CASH_INCOME_DELETED: "Ingreso de caja eliminado",
   CASH_EXPENSE_CREATED: "Salida de caja registrada",

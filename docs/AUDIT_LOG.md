@@ -462,3 +462,8 @@ CI final de cierre: `40605413080` — 10 archivos / 51 tests, cero drift y build
 - no usar AuditLog como sistema de observabilidad técnica;
 - no registrar un replay idempotente como una nueva acción financiera;
 - nuevas acciones sensibles deben incorporar `writeAuditLog`.
+
+
+### Reapertura de caja
+
+`CASH_SESSION_REOPENED` registra actor ADMIN, entidad `CASH_REGISTER_SESSION`, snapshot anterior del cierre, estado posterior y motivo. Se escribe en la misma transacción que reabre la sesión del día.

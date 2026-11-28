@@ -490,7 +490,11 @@ Mientras exista una sesión `OPEN`:
 
 En una consulta de **un solo día** sin sesión propia, Caja no hace fallback a `00:00–23:59`: muestra cero movimientos operativos. Esto evita que movimientos posteriores a medianoche, ya consumidos por la sesión anterior, vuelvan a aparecer en el día calendario siguiente. Los rangos de varios días sí permanecen disponibles como reporte calendario.
 
-Fuera de una sesión abierta no se permiten nuevos movimientos operativos. Los intervalos de sesiones cerradas quedan bloqueados y no admiten alteraciones de movimientos.
+Fuera de una sesión abierta no se permiten nuevos movimientos operativos. Los intervalos de sesiones cerradas quedan bloqueados y no admiten alteraciones de movimientos mientras permanezcan cerrados.
+
+### Reapertura de caja por cierre accidental
+
+Solo ADMIN puede reabrir la sesión cerrada cuya `businessDate` coincide con el día actual en America/Bogota, siempre que no exista una sesión abierta ni posterior. Desde Caja, el botón **Reabrir caja** exige confirmación y motivo. La API `POST /api/caja/register-session`, acción `REOPEN`, valida permisos, fecha, ID y versión del cierre, dentro de una transacción con bloqueo compartido con la apertura. La sesión recupera estado OPEN sin cambiar ID, fecha/hora/saldo de apertura ni registros financieros. Se limpian los valores del cierre y borrador; el cierre anterior completo y el motivo quedan en AuditLog (`CASH_SESSION_REOPENED`) dentro de la misma transacción. El resumen vuelve a calcular desde la apertura original; el cierre posterior utiliza el flujo normal. Las cajas históricas no se pueden reabrir. No requiere migración Prisma.
 
 Al cerrar una sesión que empezó el día anterior, la interfaz vuelve a seleccionar su `businessDate` para conservar visible el cuadre completo.
 

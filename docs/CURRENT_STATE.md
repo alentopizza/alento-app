@@ -1059,3 +1059,8 @@ Se inicia implementación de wrapper Electron Windows para reproducir la distrib
 ## Visor web integrado en POS — 2026-11-14
 
 Se reemplaza el panel fijo de WhatsApp de la ventana Electron por un visor web reutilizable que solo se muestra en `/interno`, a la derecha del catálogo y del panel Nuevo pedido. Incluye selector de WhatsApp Web/Chatwoot, dirección HTTPS personalizada, recarga, ampliar/reducir y ocultar/mostrar. La PWA y las rutas ajenas a POS no cambian. El visor usa WebContentsView y perfil persistente local. Documentación: `docs/POS_WEB_VIEWER.md`.
+
+
+## Reapertura de Caja — 2026-11-28
+
+Implementación: ADMIN puede reabrir la caja cerrada del día operativo actual (Bogotá) con motivo obligatorio, sin otra sesión abierta ni posterior. Se preservan apertura, movimientos y cierre previo en Auditoría. Validación productiva pendiente de despliegue y prueba. Ver `docs/PAYMENTS_AND_CASH.md`.
