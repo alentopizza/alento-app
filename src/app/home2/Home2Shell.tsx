@@ -23,7 +23,7 @@ function Home2Navigation({ children, clubEnabled }: { children: React.ReactNode;
     <div className={styles.shell}>
       <div className={styles.labBar}>
         <span>Home 2 · Vista de prueba</span>
-        <Link href="/interno">Volver al sistema</Link>
+        <span>Sin pedidos reales</span>
       </div>
       {!welcome && (
         <header className={styles.header}>

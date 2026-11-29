@@ -25,11 +25,11 @@ Ante una discrepancia, revisar primero el código vigente, corregir el documento
 | `/ubicacion` | Activa | Landing SEO de ubicación/horarios | `docs/SEO.md` |
 | `/domicilios` | Activa | Landing SEO de cobertura/domicilios | `docs/SEO.md` |
 
-## Laboratorio visual privado
+## Laboratorio visual experimental
 
 | Ruta | Acceso | Función |
 | --- | --- | --- |
-| `/home2` y `/home2/{menu,cart,club,cuenta}` | ADMIN | Tema navideño; catálogo real, configuración y carrito de prueba, Club condicional y cuenta simulada. No realiza ventas. |
+| `/home2` y `/home2/{menu,cart,club,cuenta}` | Público por URL directa; noindex | Tema navideño; catálogo real, configuración y carrito de prueba, Club condicional y cuenta simulada. No realiza ventas. |
 
 Home 1 es la experiencia pública oficial. Ver `docs/HOME_VARIANTS.md`.
 
@@ -223,4 +223,6 @@ Nota histórica: el visor web integrado del POS fue retirado mediante PR #20 (20
 
 ## Home 2 navideña — 2026-11-29
 
-Primera iteración visual privada: portada con botón Pide ahora e inicio de sesión de prueba, imágenes vigentes de Personalización, menú real con búsqueda, categorías y detalle, configuradores compartidos y carrito temporal aislado en memoria; Club respeta habilitación real. No se crean pedidos, pagos, OTP ni cambios en Home 1. Pendientes: validar en navegador y aprobar ajustes, checkout simulado y selector de versión. Ver `docs/HOME_VARIANTS.md`.
+Primera iteración visual experimental, accesible por URL directa sin autenticación: portada con botón Pide ahora e inicio de sesión de prueba, imágenes vigentes de Personalización, menú real con búsqueda, categorías y detalle, configuradores compartidos y carrito temporal aislado en memoria; Club respeta habilitación real. No se crean pedidos, pagos, OTP ni cambios en Home 1. Pendientes: validar en navegador y aprobar ajustes, checkout simulado y selector de versión. Ver `docs/HOME_VARIANTS.md`.
+
+Acceso de prueba Home 2: público por URL directa desde 2026-11-29 por autorización del responsable. Se conserva noindex, aislamiento de carrito y simulación de cuenta; no se habilita checkout real. Home 1 y permisos internos permanecen intactos.

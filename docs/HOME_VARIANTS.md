@@ -6,12 +6,12 @@ Estado al 2026-11-29: Home 1 es la experiencia oficial; Home 2 presenta la prime
 
 - Home 1: `/`, `/menu`, `/cart`, `/club`, `/cuenta` y rutas canónicas actuales; sin cambio de comportamiento, URLs, SEO ni checkout.
 - Home 2: `/home2`, `/home2/menu`, `/home2/cart`, `/home2/club`, `/home2/cuenta`. Layout, navegación y estilos propios en `src/app/home2/`. La portada usa las imágenes vigentes de Personalización y su mismo fallback oficial; menú con banner configurado cuando está habilitado, búsqueda, categorías, destacados, detalle y configuradores existentes. Carrito temporal en memoria del layout; Club refleja habilitación y tasa configurada; cuenta es una vista de acceso simulada.
-- Seguridad: middleware ADMIN para toda la ruta y comprobación server-side en layout; noindex, fuera de sitemap y navegación oficial. AppShell no monta navegación, seguimiento ni scripts de medición públicos para estas rutas. Abrir el laboratorio en una pestaña nueva mediante URL directa; scripts de terceros previamente cargados en otra navegación SPA no se desinstalan automáticamente.
+- Acceso: desde 2026-11-29, por autorización del responsable, Home 2 y sus secciones son públicas por URL directa, sin sesión de administrador ni de cliente. Se retiran únicamente las dos barreras de autenticación de Home 2 (middleware y layout). Las rutas y APIs internas mantienen sus permisos. Se conserva noindex, exclusión del sitemap y de navegación oficial; noindex no es control de acceso y cualquier persona con la URL puede abrir la vista. No se muestra enlace al sistema interno. AppShell no monta navegación, seguimiento ni scripts de medición públicos para estas rutas. Abrir el laboratorio en una pestaña nueva mediante URL directa; scripts de terceros previamente cargados en otra navegación SPA no se desinstalan automáticamente.
 - No se usan el carrito oficial ni sus claves localStorage, ni endpoints de escritura comercial. No hay creación de pedidos, pagos, OTP, acciones de Club ni campañas de prueba. No confundir con un entorno de staging separado; comparte origen y datos de catálogo. El carrito de prueba se conserva al navegar entre rutas Home 2, pero se pierde al recargar o salir. No se habilita checkout ni OTP. Los configuradores compartidos solo entregan objetos al contexto local de Home 2, sin eventos de analítica ni escrituras reales.
 
 ## Plan
 
-1. Base privada (este cambio).
+1. Base experimental creada inicialmente como privada; acceso público directo autorizado después para pruebas en dispositivos.
 2. Recibir plantilla del responsable; propuesta visual responsive antes de modificar.
 3. Diseñar portada, menú, configuradores, carrito, Club y cuenta de forma incremental, reutilizando reglas comerciales y APIs sin duplicarlas.
 4. Validar accesibilidad, dispositivos, precios/configuraciones, navegación, PWA, SEO y ausencia de efectos reales en preview.
