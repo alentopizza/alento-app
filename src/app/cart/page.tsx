@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import CustomerPushControl from "@/components/CustomerPushControl";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import PublicBrandHeader from "@/components/PublicBrandHeader";
@@ -738,7 +739,7 @@ export default function CartPage() {
 
       {createdOrder && (
         <div className="fixed inset-0 z-[170] flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-[430px] overflow-hidden rounded-[30px] border border-white/10 bg-[#111] text-white shadow-[0_30px_90px_rgba(0,0,0,.6)]">
+          <div className="max-h-[90dvh] w-full max-w-[430px] overflow-y-auto rounded-[30px] border border-white/10 bg-[#111] text-white shadow-[0_30px_90px_rgba(0,0,0,.6)]">
             <div className="bg-[radial-gradient(circle_at_85%_15%,rgba(34,197,94,.18),transparent_28%),linear-gradient(145deg,#151515,#0c0c0c)] p-6">
               <div className="flex h-14 w-14 items-center justify-center rounded-full border border-emerald-400/25 bg-emerald-400/10 text-2xl text-emerald-300">
                 ✓
@@ -775,6 +776,8 @@ export default function CartPage() {
                   </b>
                 </div>
               </div>
+
+              {createdOrder.trackingPath?.startsWith("/seguimiento/") && <div className="mt-4"><CustomerPushControl mode="tracking" trackingToken={createdOrder.trackingPath.slice("/seguimiento/".length)} /></div>}
 
               {createdOrder.trackingPath && (
                 <Link

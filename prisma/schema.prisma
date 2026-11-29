@@ -206,6 +206,11 @@ model DriverPushSubscription {
   lastSuccessAt DateTime?
   staffOptIn    Boolean   @default(false)
   customerOptIn Boolean   @default(false)
+  marketingOptIn Boolean  @default(false)
+  marketingConsentAt DateTime?
+  customerIdentitySource String?
+  staffDevice Boolean @default(false)
+  orderSubscriptions OrderPushSubscription[]
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   user          User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -587,6 +592,8 @@ model Order {
   payments         Payment[]
   clubPoint        ClubPointTransaction?
   notificationJobs NotificationJob[]
+  pushSubscriptions OrderPushSubscription[]
+  pushEvents OrderPushEvent[]
 
   @@index([customerId])
   @@index([addressId])
@@ -967,4 +974,25 @@ model PayrollPaymentShift {
   shift            WorkShift      @relation(fields: [shiftId], references: [id], onDelete: Restrict)
 
   @@index([payrollPaymentId])
+}
+
+// Permiso acotado al pedido, no equivale a una sesión de cliente.
+model OrderPushSubscription {
+  orderId Int
+  subscriptionId String
+  customerId Int
+  createdAt DateTime @default(now())
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  subscription DriverPushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  @@id([orderId, subscriptionId])
+  @@index([subscriptionId])
+}
+
+// Reserva atómica de un aviso por hito. No reintentar automáticamente un envío ambiguo.
+model OrderPushEvent {
+  orderId Int
+  milestone String
+  createdAt DateTime @default(now())
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  @@id([orderId, milestone])
 }

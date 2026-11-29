@@ -413,3 +413,7 @@ Las integraciones existentes se detectan usando sus variables actuales; no se im
 ## Infraestructura oficial — 2026-11-29
 
 Proyecto `app_alento`, servicios `alento-app`, `alento-db` (PostgreSQL 18) y `alento-notifier`. Repo y rama oficiales sin cambios. App: raíz del repo, Nixpacks, Node 22, comandos `npm ci`, `npm run build`, `npm run start`; puerto interno 3000. Notifier: ruta `/services/notifier`, inicio `npm start`, red privada HTTP puerto 3000. TLS termina en EasyPanel/Traefik; dominio público principal `https://alentopizza.com`. Chatwoot y Make permanecen externos. CI sigue validando PostgreSQL 16 efímero; cobertura CI en 18 es una mejora a evaluar, no se modifica aquí. Mantener secretos fuera de Git y backups remotos según `docs/BACKUPS_AND_RECOVERY.md`. Ver registro de migración para pruebas realizadas y pendientes.
+
+## Autorización contextual Push — 2026-11-29
+
+Consentimiento comercial separado de avisos operativos; autorización desde seguimiento firmado y confirmación, control en perfil, exclusión de dispositivos staff en campañas, origen y métricas por dispositivo, deduplicación de hitos de pedido. Migración aditiva `20261129230000_order_push_consent`; realizar backup previo, verificar CI y `prisma migrate deploy` durante el arranque. Se conservan suscripciones y claves VAPID; no se presumen permisos comerciales antiguos. Ver `docs/PUSH_NOTIFICATIONS.md`. Validación productiva pendiente.

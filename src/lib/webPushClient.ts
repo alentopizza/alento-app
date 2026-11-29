@@ -52,21 +52,25 @@ function subscriptionUsesPublicKey(
 
 async function removeStoredSubscription(
   endpoint: string,
-  subscriptionEndpoint: string,
+  subscription: PushSubscription,
 ) {
   await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       action: "unsubscribe",
-      endpoint: subscriptionEndpoint,
+      endpoint: subscription.endpoint,
+      subscription: subscription.toJSON(),
     }),
   }).catch(() => undefined);
 }
 
+type CustomerConsent = { trackingToken?: string; marketingOptIn?: boolean };
+
 async function syncSubscription(
   endpoint: string,
   subscription: PushSubscription,
+  consent?: CustomerConsent,
 ) {
   const payload = subscription.toJSON();
   const response = await fetch(endpoint, {
@@ -75,6 +79,7 @@ async function syncSubscription(
     body: JSON.stringify({
       action: "subscribe",
       subscription: payload,
+      ...(consent ? { ...consent, explicitConsent: true } : {}),
     }),
   });
 
@@ -137,10 +142,11 @@ export async function loadWebPushState(endpoint: string) {
     return {
       state: "off" as const,
       publicKey,
+      staffSession: Boolean(body.staffSession),
     };
   }
 
-  if (subscription && Notification.permission === "granted") {
+  if (subscription && Notification.permission === "granted" && endpoint.includes("scope=staff")) {
     await syncSubscription(endpoint, subscription).catch(
       () => undefined,
     );
@@ -149,14 +155,16 @@ export async function loadWebPushState(endpoint: string) {
   return {
     state: subscription ? ("on" as const) : ("off" as const),
     publicKey,
+    staffSession: Boolean(body.staffSession),
   };
 }
 
 export async function enableWebPush(
   endpoint: string,
   publicKey: string,
+  consent?: CustomerConsent,
 ) {
-  const permission = await Notification.requestPermission();
+  const permission = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
 
   if (permission !== "granted") {
     return {
@@ -173,11 +181,12 @@ export async function enableWebPush(
     subscription &&
     !subscriptionUsesPublicKey(subscription, publicKey)
   ) {
-    await removeStoredSubscription(endpoint, subscription.endpoint);
+    await removeStoredSubscription(endpoint, subscription);
     await subscription.unsubscribe().catch(() => undefined);
     subscription = null;
   }
 
+  const created = !subscription;
   if (!subscription) {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,
@@ -186,9 +195,9 @@ export async function enableWebPush(
   }
 
   try {
-    await syncSubscription(endpoint, subscription);
+    await syncSubscription(endpoint, subscription, consent);
   } catch (error) {
-    await subscription.unsubscribe().catch(() => undefined);
+    if (created) await subscription.unsubscribe().catch(() => undefined);
     throw error;
   }
 
@@ -208,6 +217,7 @@ export async function disableWebPush(endpoint: string) {
     body: JSON.stringify({
       action: "unsubscribe",
       endpoint: subscription.endpoint,
+      subscription: subscription.toJSON(),
     }),
   });
 
@@ -230,6 +240,7 @@ export async function detachWebPushScope(endpoint: string) {
     body: JSON.stringify({
       action: "unsubscribe",
       endpoint: subscription.endpoint,
+      subscription: subscription.toJSON(),
     }),
   });
 
@@ -238,5 +249,31 @@ export async function detachWebPushScope(endpoint: string) {
     throw new Error(
       body.error || "No fue posible desvincular este dispositivo.",
     );
+  }
+}
+
+export type CustomerPushPreferences = { active: boolean; accountActive: boolean; orderActive: boolean; marketingOptIn: boolean; internalDevice: boolean };
+
+export async function loadCustomerPushPreferences(trackingToken?: string): Promise<CustomerPushPreferences> {
+  const empty = { active: false, accountActive: false, orderActive: false, marketingOptIn: false, internalDevice: false };
+  if (!webPushSupported()) return empty;
+  const registration = await getWebPushRegistration();
+  const subscription = await registration.pushManager.getSubscription();
+  if (!subscription || Notification.permission !== "granted") return empty;
+  const response = await fetch("/api/push?scope=customer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "customer-preferences", subscription: subscription.toJSON(), trackingToken }) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "No fue posible consultar tus preferencias.");
+  return data;
+}
+
+export async function disableCustomerPushScope() {
+  const registration = await getWebPushRegistration();
+  const subscription = await registration.pushManager.getSubscription();
+  if (!subscription) return;
+  // No anular la suscripción del navegador: puede conservar un permiso Staff.
+  const response = await fetch("/api/push?scope=customer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "unsubscribe", endpoint: subscription.endpoint, subscription: subscription.toJSON() }) });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.error || "No fue posible desactivar los avisos.");
   }
 }

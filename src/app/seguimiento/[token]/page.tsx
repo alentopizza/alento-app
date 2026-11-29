@@ -3,6 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { readOrderTrackingToken } from "@/lib/orderTracking";
 import LivePageRefresh from "@/components/LivePageRefresh";
+import CustomerPushControl from "@/components/CustomerPushControl";
+import { canSubscribeToOrder } from "@/lib/customerOrderPushPolicy";
 import CustomerDeliveryLiveMap from "@/components/CustomerDeliveryLiveMap";
 import { presentCustomerOrderItemConfiguration } from "@/lib/orderPresentation";
 import { isInKitchenWindow } from "@/lib/orderScheduling";
@@ -100,6 +102,7 @@ export default async function TrackingPage({
     select: {
       id: true,
       sequenceNumber: true,
+      customerId: true,
       source: true,
       status: true,
       scheduledFor: true,
@@ -306,6 +309,8 @@ export default async function TrackingPage({
             {deliveryMapVisible && (
               <CustomerDeliveryLiveMap token={token} orderCode={code} />
             )}
+
+            {order.customerId != null && canSubscribeToOrder(order.status) && <div className="mb-4"><CustomerPushControl key={token} mode="tracking" trackingToken={token} /></div>}
 
             {showPromoBanner && (
               <Link

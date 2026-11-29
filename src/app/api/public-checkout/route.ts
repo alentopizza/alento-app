@@ -1,3 +1,4 @@
+import { sendCustomerOrderCreatedPush } from "@/lib/customerOrderPush";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -695,6 +696,14 @@ export async function POST(request: NextRequest) {
             ? error.message
             : "No fue posible enviar la notificación.",
       };
+    }
+
+    if (order.customer?.id) {
+      try {
+        await sendCustomerOrderCreatedPush({ customerId: order.customer.id, orderId: order.id, orderCode: code, status: order.status, fulfillmentType: order.fulfillmentType });
+      } catch (error) {
+        console.warn("Customer order created push failed", { orderId: order.id, error: error instanceof Error ? error.message : "Unknown push error" });
+      }
     }
 
     if (hasKitchenPreparation) {

@@ -56,7 +56,7 @@ export async function GET(request: NextRequest) {
 
   if (request.nextUrl.searchParams.get("view") === "center") return centerData(request);
 
-  const [campaignRows, subscriptions, customerSubscriptions] = await Promise.all([
+  const [campaignRows, subscriptions, customerSubscriptions, staffCount, commercialCount, totalCount] = await Promise.all([
     prisma.pushCampaign.findMany({
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
       },
     }),
     prisma.driverPushSubscription.findMany({
-      where: { customerOptIn: true },
+      where: pushAudienceWhere("CUSTOMERS"),
       orderBy: { updatedAt: "desc" },
       take: 100,
       select: {
@@ -110,6 +110,9 @@ export async function GET(request: NextRequest) {
         },
       },
     }),
+    prisma.driverPushSubscription.count({ where: pushAudienceWhere("ALL_STAFF") }),
+    prisma.driverPushSubscription.count({ where: pushAudienceWhere("CUSTOMERS") }),
+    prisma.driverPushSubscription.count({ where: { OR: [pushAudienceWhere("ALL_STAFF"), pushAudienceWhere("CUSTOMERS")] } }),
   ]);
 
   const campaigns = campaignRows.map(({ opens, ...campaign }) => ({
@@ -122,9 +125,9 @@ export async function GET(request: NextRequest) {
     campaigns,
     delivery: {
       webConfigured: Boolean(staffPushPublicKey()),
-      webDevices: subscriptions.length + customerSubscriptions.length,
-      staffWebDevices: subscriptions.length,
-      customerWebDevices: customerSubscriptions.length,
+      webDevices: totalCount,
+      staffWebDevices: staffCount,
+      customerWebDevices: commercialCount,
       devices: subscriptions,
       customerDevices: customerSubscriptions,
     },
@@ -138,13 +141,16 @@ function pageNumber(raw: string | null) {
 
 async function centerData(request: NextRequest) {
   const params = request.nextUrl.searchParams;
-  const allWhere: Prisma.DriverPushSubscriptionWhereInput = { OR: [pushAudienceWhere("CUSTOMERS"), pushAudienceWhere("ALL_STAFF")] };
+  const allWhere: Prisma.DriverPushSubscriptionWhereInput = { OR: [{ customerOptIn: true }, pushAudienceWhere("ALL_STAFF")] };
+  const commercialWhere = pushAudienceWhere("CUSTOMERS");
+  const mobileWhere: Prisma.DriverPushSubscriptionWhereInput = { OR: ["Android","iPhone","iPad","iPod","Mobile"].map(value => ({ userAgent: { contains: value, mode: "insensitive" as const } })) };
+  const desktopWhere: Prisma.DriverPushSubscriptionWhereInput = { AND: [{ NOT: mobileWhere }, { OR: ["Windows","Macintosh","X11","Linux"].map(value => ({ userAgent: { contains: value, mode: "insensitive" as const } })) }] };
   const filter = params.get("deviceAudience");
   const q = (params.get("q") || "").trim().slice(0, 100);
   const platform = (params.get("platform") || "").trim().slice(0, 30);
   const browser = (params.get("browser") || "").trim().slice(0, 30);
   const deviceWhere: Prisma.DriverPushSubscriptionWhereInput = { AND: [
-    isPushAudience(filter) ? pushAudienceWhere(filter) : allWhere,
+    filter === "ORDER_ONLY" ? { customerOptIn: true, marketingOptIn: false, staffDevice: false, staffOptIn: false, userId: null } : isPushAudience(filter) ? pushAudienceWhere(filter) : allWhere,
     ...(q ? [{ OR: [
       { customer: { name: { contains: q, mode: "insensitive" as const } } },
       { customer: { phone: { contains: q } } },
@@ -163,7 +169,7 @@ async function centerData(request: NextRequest) {
     ...(isPushAudience(historyAudience) ? { audience: historyAudience } : {}),
     ...(days ? { createdAt: { gte: new Date(Date.now() - days * 86400000) } } : {}),
   };
-  const [counts, uniqueCount, deviceCount, historyCount, aggregate, history, recent, devices, legacyCount, openCount] = await Promise.all([
+  const [counts, uniqueCount, deviceCount, historyCount, aggregate, history, recent, devices, legacyCount, openCount, linkedCustomers, mobileCount, desktopCount, customerAlertsCount] = await Promise.all([
     Promise.all(PUSH_AUDIENCES.map(async (audience) => [audience, await prisma.driverPushSubscription.count({ where: pushAudienceWhere(audience) })] as const)),
     prisma.driverPushSubscription.count({ where: allWhere }),
     prisma.driverPushSubscription.count({ where: deviceWhere }),
@@ -171,13 +177,17 @@ async function centerData(request: NextRequest) {
     prisma.pushCampaign.aggregate({ _count: { _all: true }, _sum: { webTargetCount: true, webDeliveredCount: true, failedCount: true } }),
     prisma.pushCampaign.findMany({ where: campaignWhere, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (historyPage - 1) * 10, take: 10, include: { _count: { select: { opens: { where: { channel: "WEB" } } } } } }),
     prisma.pushCampaign.findMany({ orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5, include: { _count: { select: { opens: { where: { channel: "WEB" } } } } } }),
-    prisma.driverPushSubscription.findMany({ where: deviceWhere, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: (page - 1) * size, take: size, select: { id: true, userAgent: true, lastSuccessAt: true, createdAt: true, updatedAt: true, staffOptIn: true, customerOptIn: true, user: { select: { id: true, name: true, roles: true, active: true } }, customer: { select: { id: true, name: true, phone: true } } } }),
+    prisma.driverPushSubscription.findMany({ where: deviceWhere, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: (page - 1) * size, take: size, select: { id: true, userAgent: true, lastSuccessAt: true, createdAt: true, updatedAt: true, staffOptIn: true, customerOptIn: true, marketingOptIn: true, marketingConsentAt: true, customerIdentitySource: true, staffDevice: true, _count: { select: { orderSubscriptions: true } }, user: { select: { id: true, name: true, roles: true, active: true } }, customer: { select: { id: true, name: true, phone: true } } } }),
     prisma.customerPushSubscription.count(),
     prisma.pushCampaignOpen.count({ where: { channel: "WEB" } }),
+    prisma.driverPushSubscription.groupBy({ by: ["customerId"], where: { ...commercialWhere, customerId: { not: null } } }),
+    prisma.driverPushSubscription.count({ where: { AND: [commercialWhere, mobileWhere] } }),
+    prisma.driverPushSubscription.count({ where: { AND: [commercialWhere, desktopWhere] } }),
+    prisma.driverPushSubscription.count({ where: { customerOptIn: true, staffDevice: false, staffOptIn: false, userId: null, marketingOptIn: false } }),
   ]);
   const serialize = (rows: typeof history) => rows.map(({ _count, ...row }) => ({ ...row, openedCount: _count.opens, channels: ["WEB"] }));
   return NextResponse.json({
-    summary: { campaigns: aggregate._count._all, targeted: aggregate._sum.webTargetCount ?? 0, accepted: aggregate._sum.webDeliveredCount ?? 0, failed: aggregate._sum.failedCount ?? 0, opened: openCount, uniqueCount },
+    summary: { campaigns: aggregate._count._all, targeted: aggregate._sum.webTargetCount ?? 0, accepted: aggregate._sum.webDeliveredCount ?? 0, failed: aggregate._sum.failedCount ?? 0, opened: openCount, uniqueCount, linkedCustomers: linkedCustomers.length, mobileCount, desktopCount, customerAlertsCount },
     configured: Boolean(staffPushPublicKey()), counts: Object.fromEntries(counts),
     devices, deviceCount, history: serialize(history), historyCount, recent: serialize(recent), legacyCount,
   });

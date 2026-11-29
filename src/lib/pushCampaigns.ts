@@ -135,6 +135,10 @@ export function pushAudienceWhere(audience: PushAudience): Prisma.DriverPushSubs
   if (isCustomerPushAudience(audience)) {
     return {
       customerOptIn: true,
+      marketingOptIn: true,
+      staffOptIn: false,
+      staffDevice: false,
+      userId: null,
       ...(audience === "CUSTOMERS_LINKED" ? { customerId: { not: null } } : {}),
       ...(audience === "CUSTOMERS_UNLINKED" ? { customerId: null } : {}),
     };

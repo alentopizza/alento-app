@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCustomerSession, getStaffSession } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { readOrderTrackingToken } from "@/lib/orderTracking";
+import { canSubscribeToOrder } from "@/lib/customerOrderPushPolicy";
 import {
   pushPublicKey,
   removePushSubscription,
   sendDriverPush,
   sendStaffPushToDevice,
   upsertPushSubscription,
+  saveCustomerPushConsent,
 } from "@/lib/driverPush";
 
 type PushScope = "staff" | "customer";
@@ -46,6 +50,7 @@ export async function GET(request: NextRequest) {
       scope === "customer"
         ? customerSession?.customerId ?? null
         : null,
+    staffSession: scope === "customer" && Boolean(staffSession),
   });
 }
 
@@ -120,11 +125,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (scope === "customer") {
+      const stored = await prisma.driverPushSubscription.findUnique({ where: { endpoint }, select: { p256dh: true, auth: true } });
+      if (stored && (stored.p256dh !== body?.subscription?.keys?.p256dh || stored.auth !== body?.subscription?.keys?.auth)) return NextResponse.json({ error: "No se pudo verificar el dispositivo." }, { status: 403 });
+    }
     await removePushSubscription({ endpoint, owner });
     return NextResponse.json({ ok: true });
   }
 
-  if (action !== "subscribe") {
+  if (action !== "subscribe" && action !== "customer-preferences") {
     return NextResponse.json(
       { error: "Acción inválida." },
       { status: 400 },
@@ -149,16 +158,40 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const subscription = await upsertPushSubscription({
-    owner,
-    endpoint,
-    p256dh,
-    auth,
-    userAgent: request.headers.get("user-agent"),
-    // Si un dispositivo se sincroniza como cliente sin una sesión interna
-    // vigente, no puede conservar una asociación Staff heredada.
-    clearStaffOwner: scope === "customer" && !staffSession,
-  });
+  if (scope === "customer") {
+    const trackingToken = typeof body?.trackingToken === "string" ? body.trackingToken : "";
+    let trackingOrder: { id: number; customerId: number | null; status: string } | null = null;
+    if (trackingToken) {
+      const id = trackingToken.length <= 150 ? readOrderTrackingToken(trackingToken) : null;
+      trackingOrder = id ? await prisma.order.findUnique({ where: { id }, select: { id: true, customerId: true, status: true } }) : null;
+      if (!trackingOrder?.customerId || !canSubscribeToOrder(trackingOrder.status)) return NextResponse.json({ error: "Este seguimiento no permite activar nuevos avisos." }, { status: 400 });
+      if (customerSession && customerSession.customerId !== trackingOrder.customerId) return NextResponse.json({ error: "Este pedido pertenece a otra cuenta." }, { status: 409 });
+    }
+    const existing = await prisma.driverPushSubscription.findUnique({ where: { endpoint }, include: { orderSubscriptions: { where: { orderId: trackingOrder?.id ?? -1 } } } });
+    const matches = existing?.p256dh === p256dh && existing?.auth === auth;
+    const ownerId = trackingOrder?.customerId ?? customerSession?.customerId ?? null;
+    const compatible = !existing?.customerId || ownerId == null || existing.customerId === ownerId;
+    if (action === "customer-preferences") {
+      const active = Boolean(matches && compatible && existing?.customerOptIn);
+      return NextResponse.json({ active, accountActive: active && Boolean(customerSession && existing?.customerId === customerSession.customerId && (existing?.customerIdentitySource === "ACCOUNT" || (existing?.customerIdentitySource === "LEGACY" && !existing.staffDevice && !existing.staffOptIn && !existing.userId))), orderActive: active && Boolean(trackingOrder && (existing?.orderSubscriptions.some(row => row.customerId === ownerId) || (existing?.customerId === ownerId && (existing?.customerIdentitySource === "ACCOUNT" || (existing?.customerIdentitySource === "LEGACY" && !existing.staffDevice && !existing.staffOptIn && !existing.userId))))), marketingOptIn: active && Boolean(existing?.marketingOptIn && !existing?.staffDevice && !existing?.staffOptIn && !existing?.userId && !staffSession), internalDevice: Boolean(staffSession || (matches && (existing?.staffDevice || existing?.staffOptIn || existing?.userId))) });
+    }
+    // Clientes antiguos pueden sincronizar sin gesto explícito. No conceder permisos ni cambiar identidad.
+    if (body?.explicitConsent !== true) return NextResponse.json({ ok: true, subscription: null });
+    if (existing && (!matches || !compatible)) return NextResponse.json({ error: "Este navegador ya está vinculado a otra suscripción o cliente. Usa otro navegador o desactiva los avisos anteriores." }, { status: 409 });
+    try {
+      const subscription = await saveCustomerPushConsent({
+        endpoint, p256dh, auth, userAgent: request.headers.get("user-agent"),
+        customerId: ownerId, trackingOrderId: trackingOrder?.id,
+        marketingOptIn: typeof body?.marketingOptIn === "boolean" ? body.marketingOptIn : undefined,
+        staffDevice: Boolean(staffSession),
+      });
+      return NextResponse.json({ ok: true, subscription });
+    } catch {
+      return NextResponse.json({ error: "No fue posible vincular este dispositivo. Actualiza y vuelve a intentar." }, { status: 409 });
+    }
+  }
 
+  if (action !== "subscribe") return NextResponse.json({ error: "Acción inválida." }, { status: 400 });
+  const subscription = await upsertPushSubscription({ owner, endpoint, p256dh, auth, userAgent: request.headers.get("user-agent") });
   return NextResponse.json({ ok: true, subscription });
 }

@@ -1,6 +1,8 @@
 import type { FulfillmentType, OrderStatus } from "@/lib/orderWorkflow";
 import { createOrderTrackingToken } from "@/lib/orderTracking";
-import { sendCustomerPushToCustomer } from "@/lib/driverPush";
+import { sendCustomerPushToCustomer, type DriverPushResult } from "@/lib/driverPush";
+import { prisma } from "@/lib/prisma";
+import { customerOrderMilestone } from "@/lib/customerOrderPushPolicy";
 
 function statusMessage(
   status: OrderStatus,
@@ -38,57 +40,42 @@ function statusMessage(
   return "Tenemos una actualización de tu pedido.";
 }
 
-export async function sendCustomerOrderStatusPush(input: {
+type OrderPushInput = {
   customerId: number;
   orderId: number;
   orderCode: string;
   status: OrderStatus;
   fulfillmentType: FulfillmentType;
-}) {
-  let url = "/";
-  try {
-    url = `/seguimiento/${createOrderTrackingToken(input.orderId)}`;
-  } catch {
-    // Si el token no puede generarse, mantenemos un destino seguro.
-  }
+};
 
+function skipped(reason: string): DriverPushResult {
+  return { ok: true, targeted: 0, sent: 0, failed: 0, skipped: 1, reason };
+}
+
+async function sendMilestone(input: OrderPushInput, milestone: string, body: string, kind: string) {
+  const order = await prisma.order.findUnique({ where: { id: input.orderId }, select: { customerId: true, status: true, source: true, sequenceNumber: true } });
+  if (!order || order.customerId !== input.customerId || order.status !== input.status) return skipped("Estado o cliente del pedido cambió.");
+  // Reservar una sola vez, incluso si no hay suscripciones. No hay envío retroactivo.
+  const claimed = await prisma.orderPushEvent.createMany({ data: [{ orderId: input.orderId, milestone }], skipDuplicates: true });
+  if (!claimed.count) return skipped("Hito ya procesado.");
+  let url = "/";
+  try { url = `/seguimiento/${createOrderTrackingToken(input.orderId)}`; } catch {}
+  const code = `${order.source}-${String(order.sequenceNumber ?? input.orderId).padStart(4,"0")}`;
   return sendCustomerPushToCustomer(input.customerId, {
-    title: `Pedido ${input.orderCode}`,
-    body: statusMessage(input.status, input.fulfillmentType),
-    url,
-    tag: `alento-order-${input.orderId}-${input.status.toLowerCase()}`,
-    kind: "CUSTOMER_ORDER_STATUS",
-    orderId: input.orderId,
-    requireInteraction:
-      input.status === "OUT_FOR_DELIVERY" ||
-      input.status === "ARRIVED",
+    title: `Pedido ${code}`, body, url,
+    tag: `alento-order-${input.orderId}-${milestone.toLowerCase()}`,
+    kind, orderId: input.orderId,
+    requireInteraction: input.status === "OUT_FOR_DELIVERY" || input.status === "ARRIVED",
   });
 }
 
-export async function sendCustomerOrderCreatedPush(input: {
-  customerId: number;
-  orderId: number;
-  orderCode: string;
-  status: OrderStatus;
-  fulfillmentType: FulfillmentType;
-}) {
-  let url = "/";
-  try {
-    url = `/seguimiento/${createOrderTrackingToken(input.orderId)}`;
-  } catch {
-    // Si el token no puede generarse, mantenemos un destino seguro.
-  }
+export async function sendCustomerOrderStatusPush(input: OrderPushInput) {
+  const milestone = customerOrderMilestone(input.status, input.fulfillmentType);
+  return milestone ? sendMilestone(input, milestone, statusMessage(input.status, input.fulfillmentType), "CUSTOMER_ORDER_STATUS") : skipped("Estado interno sin aviso.");
+}
 
-  return sendCustomerPushToCustomer(input.customerId, {
-    title: `Pedido ${input.orderCode}`,
-    body:
-      input.status === "READY"
-        ? "Recibimos tu pedido. Ya está listo para continuar."
-        : "Recibimos tu pedido. Ya estamos trabajando en él 🍕",
-    url,
-    tag: `alento-order-${input.orderId}-created`,
-    kind: "CUSTOMER_ORDER_CREATED",
-    orderId: input.orderId,
-    requireInteraction: false,
-  });
+export async function sendCustomerOrderCreatedPush(input: OrderPushInput) {
+  const milestone = customerOrderMilestone(input.status, input.fulfillmentType) ?? "CONFIRMED";
+  const body = input.status === "READY" && input.fulfillmentType !== "DELIVERY" ? statusMessage(input.status, input.fulfillmentType) : "Recibimos tu pedido. ¡Gracias por elegir Alentó!";
+  return sendMilestone(input, milestone, body, "CUSTOMER_ORDER_CREATED");
 }

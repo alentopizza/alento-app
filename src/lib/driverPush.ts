@@ -2,6 +2,7 @@ import type { UserRole } from "@prisma/client";
 import webPush from "web-push";
 import { prisma } from "@/lib/prisma";
 import { pushAudienceWhere, type PushAudience } from "@/lib/pushCampaigns";
+import { canSubscribeToOrder } from "@/lib/customerOrderPushPolicy";
 
 export type DriverPushResult = {
   ok: boolean;
@@ -90,18 +91,13 @@ export async function migrateLegacyCustomerPushSubscriptions() {
   for (const subscription of legacy) {
     await prisma.driverPushSubscription.upsert({
       where: { endpoint: subscription.endpoint },
-      update: {
-        customerId: subscription.customerId,
-        customerOptIn: true,
-        p256dh: subscription.p256dh,
-        auth: subscription.auth,
-        userAgent: subscription.userAgent,
-        lastSuccessAt: subscription.lastSuccessAt,
-      },
+      // No sobrescribir permisos ni identidad más recientes con un registro histórico.
+      update: {},
       create: {
         id: subscription.id,
         userId: null,
         customerId: subscription.customerId,
+        customerIdentitySource: subscription.customerId == null ? "ANONYMOUS" : "LEGACY",
         staffOptIn: false,
         customerOptIn: true,
         endpoint: subscription.endpoint,
@@ -147,6 +143,9 @@ export async function upsertPushSubscription(input: {
       ? {
           userId: input.owner.userId,
           staffOptIn: true,
+          staffDevice: true,
+          marketingOptIn: false,
+          marketingConsentAt: null,
         }
       : {
           customerId: input.owner.customerId ?? null,
@@ -165,6 +164,7 @@ export async function upsertPushSubscription(input: {
           userId: input.owner.userId,
           customerId: null,
           staffOptIn: true,
+          staffDevice: true,
           customerOptIn: false,
         }
       : {
@@ -217,37 +217,15 @@ export async function removePushSubscription(input: {
   if (!subscription) return;
 
   if (input.owner?.kind === "staff") {
-    const customerStillEnabled = subscription.customerOptIn;
-    if (customerStillEnabled) {
-      await prisma.driverPushSubscription.update({
-        where: { id: subscription.id },
-        data: {
-          staffOptIn: false,
-          userId: null,
-        },
-      });
-    } else {
-      await prisma.driverPushSubscription.delete({
-        where: { id: subscription.id },
-      });
-    }
+    if (subscription.userId !== input.owner.userId) return;
+    // Conservar marcador de dispositivo interno incluso después de cerrar sesión.
+    await prisma.driverPushSubscription.update({ where: { id: subscription.id }, data: { staffOptIn: false, userId: null, staffDevice: true } });
     return;
   }
-
-  const staffStillEnabled = subscription.staffOptIn && subscription.userId != null;
-  if (staffStillEnabled) {
-    await prisma.driverPushSubscription.update({
-      where: { id: subscription.id },
-      data: {
-        customerOptIn: false,
-        customerId: null,
-      },
-    });
-  } else {
-    await prisma.driverPushSubscription.delete({
-      where: { id: subscription.id },
-    });
-  }
+  await prisma.$transaction([
+    prisma.orderPushSubscription.deleteMany({ where: { subscriptionId: subscription.id } }),
+    prisma.driverPushSubscription.update({ where: { id: subscription.id }, data: { customerOptIn: false, customerId: null, customerIdentitySource: null, marketingOptIn: false, marketingConsentAt: null } }),
+  ]);
 }
 
 async function sendPushToSubscriptions(
@@ -440,9 +418,7 @@ export async function sendCustomerPush(
   await migrateLegacyCustomerPushSubscriptions();
 
   const subscriptions = await prisma.driverPushSubscription.findMany({
-    where: {
-      customerOptIn: true,
-    },
+    where: pushAudienceWhere("CUSTOMERS"),
     select: {
       id: true,
       userId: true,
@@ -480,6 +456,11 @@ export async function sendCustomerPushToCustomer(
     where: {
       customerId,
       customerOptIn: true,
+      OR: [
+        { customerIdentitySource: "ACCOUNT" },
+        { customerIdentitySource: "LEGACY", staffDevice: false, staffOptIn: false, userId: null },
+        ...(input.orderId ? [{ orderSubscriptions: { some: { orderId: input.orderId, customerId } } }] : []),
+      ],
     },
     select: {
       id: true,
@@ -518,4 +499,42 @@ export async function sendStaffPushToDevice(userId: number, endpoint: string, in
     select: { id: true, userId: true, customerId: true, staffOptIn: true, customerOptIn: true, endpoint: true, p256dh: true, auth: true },
   });
   return sendPushToSubscriptions(subscriptions, input);
+}
+
+// Una activación explícita de cliente no modifica ni borra el scope Staff.
+export async function saveCustomerPushConsent(input: {
+  endpoint: string; p256dh: string; auth: string; userAgent: string | null;
+  customerId: number | null; trackingOrderId?: number; marketingOptIn?: boolean; staffDevice: boolean;
+}) {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.driverPushSubscription.findUnique({ where: { endpoint: input.endpoint } });
+    if (existing && (existing.p256dh !== input.p256dh || existing.auth !== input.auth)) throw new Error("Suscripción incompatible.");
+    if (input.trackingOrderId) {
+      const order = await tx.order.findUnique({ where: { id: input.trackingOrderId }, select: { customerId: true, status: true } });
+      if (!order || order.customerId !== input.customerId || !canSubscribeToOrder(order.status)) throw new Error("Seguimiento no disponible.");
+    }
+    if (existing?.customerId != null && input.customerId != null && existing.customerId !== input.customerId) {
+      throw new Error("Este navegador ya está vinculado a otro cliente. Desactiva sus notificaciones desde su perfil o usa otro navegador.");
+    }
+    const customerId = input.customerId ?? existing?.customerId ?? null;
+    const identity = input.trackingOrderId
+      ? (existing?.customerIdentitySource === "ACCOUNT" || (existing?.customerIdentitySource === "LEGACY" && !existing.staffDevice && !existing.staffOptIn && !existing.userId) ? existing.customerIdentitySource : "TRACKING")
+      : input.customerId != null ? "ACCOUNT" : existing?.customerIdentitySource ?? "ANONYMOUS";
+    const staffDevice = input.staffDevice || Boolean(existing?.staffDevice || existing?.staffOptIn || existing?.userId);
+    const marketingOptIn = !staffDevice && (input.marketingOptIn ?? existing?.marketingOptIn ?? false);
+    const consentAt = marketingOptIn ? (input.marketingOptIn === true && !existing?.marketingOptIn ? new Date() : existing?.marketingConsentAt ?? new Date()) : null;
+    const data = { customerId, customerIdentitySource: identity, customerOptIn: true, staffDevice, marketingOptIn, marketingConsentAt: consentAt, p256dh: input.p256dh, auth: input.auth, userAgent: input.userAgent?.slice(0, 500) || null };
+    const subscription = await tx.driverPushSubscription.upsert({
+      where: { endpoint: input.endpoint }, update: data, create: { ...data, endpoint: input.endpoint },
+      select: { id: true, customerId: true, marketingOptIn: true, customerIdentitySource: true },
+    });
+    if (input.trackingOrderId && input.customerId != null) {
+      await tx.orderPushSubscription.upsert({
+        where: { orderId_subscriptionId: { orderId: input.trackingOrderId, subscriptionId: subscription.id } },
+        update: { customerId: input.customerId },
+        create: { orderId: input.trackingOrderId, subscriptionId: subscription.id, customerId: input.customerId },
+      });
+    }
+    return subscription;
+  }, { isolationLevel: "Serializable" });
 }
