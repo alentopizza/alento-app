@@ -2,7 +2,7 @@
 
 Estado: **PRIMERA VERSIÓN IMPLEMENTADA**
 
-Última actualización: 2026-10-26.
+Última actualización: 2026-11-29.
 
 Este documento describe la autenticación vigente de Alentó App y la separación entre colaboradores internos y clientes.
 
@@ -512,3 +512,7 @@ La aplicación usa `SecurityRateLimit` en PostgreSQL para proteger:
 - creación de pedido WEB.
 
 Las claves IP/email/teléfono se almacenan únicamente como HMAC SHA-256, no en texto plano. Los bloqueos responden HTTP 429 con `Retry-After`.
+
+## Presentación del acceso unificado — 2026-11-29
+
+Propuesta visual aprobada: `/login` inicia con el mensaje Ingresa solo con tu WhatsApp, explicación de ingreso o creación de cuenta sin contraseña, campo de número e indicativo editable, botón amarillo Enviar código por WhatsApp y beneficios Rápido, Seguro, Sin contraseñas. El botón secundario Iniciar como colaborador conserva el cambio de modo y el flujo correo/contraseña, roles, redirecciones y bootstrap existentes. El paso de OTP conserva seis dígitos, permite cambiar número y usa la misma API; se añade autocompletado del código y etiquetas accesibles. Se reutiliza el icono original `SEO_ICON` y el fondo configurado en Personalización, sin recursos generados. Se mantiene navegación inferior y espacio seguro para móvil, con scroll si es necesario. No se cambian endpoints, sesiones, rate limits, Make, WhatsApp ni DB. Validación visual y funcional en navegador pendiente de despliegue.

@@ -1086,3 +1086,7 @@ Acceso de prueba Home 2: público por URL directa desde 2026-11-29 por autorizac
 Por aprobación del responsable tras la prueba móvil de Home 2, se actualiza únicamente la portada `/`: tema negro, logo original, eslogan, botón Pide ahora (sin deslizar) hacia `/menu` y acceso Inicia sesión hacia `/cuenta` (login real para invitados). Conserva imágenes configuradas, horario/cierre, contacto, SEO, PWA y redirección de colaboradores. Home 2 permanece experimental sin cambios. Validación en navegador pendiente de despliegue. Ver `docs/HOME_VARIANTS.md`.
 
 Ajuste posterior aprobado de Home 1: bienvenida compacta con colores de marca (negro, rojo, amarillo y blanco), icono original y enlace de inicio de sesión visible como acción secundaria completa. Conserva safe-area inferior y permite scroll si el espacio no alcanza. Ver `docs/HOME_VARIANTS.md`. Validación móvil pendiente de despliegue.
+
+## Acceso de clientes por WhatsApp — 2026-11-29
+
+Actualización visual aprobada de `/login`: ingreso sin contraseña mediante WhatsApp, CTA amarillo y beneficios claros; botón Iniciar como colaborador conservado, fondo administrable e icono original. Ver `docs/AUTH_ROLES_AND_PUBLIC_APP.md`. Sin cambios en contratos de autenticación. Validación productiva pendiente.
