@@ -4,6 +4,7 @@ import {
   pushPublicKey,
   removePushSubscription,
   sendDriverPush,
+  sendStaffPushToDevice,
   upsertPushSubscription,
 } from "@/lib/driverPush";
 
@@ -70,18 +71,36 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   const action = String(body?.action || "").trim().toLowerCase();
 
-  if (action === "test") {
+  if (action === "test" || action === "test-device") {
     if (scope !== "staff" || !staffSession) {
       return NextResponse.json({ error: "No autorizado." }, { status: 401 });
     }
 
-    const result = await sendDriverPush({
-      driverId: staffSession.userId,
-      title: "Prueba Push",
-      body: "Las notificaciones PWA de Alentó están funcionando en este usuario.",
+    const endpoint = String(body?.endpoint || "").trim();
+    if (action === "test-device" && !endpoint) return NextResponse.json({ error: "No se encontró la suscripción de este dispositivo." }, { status: 400 });
+    const preview = body?.preview;
+    if (preview != null && (action !== "test-device" || !staffSession.roles.includes("ADMIN"))) {
+      return NextResponse.json({ error: "Sin permisos para probar contenido de campañas." }, { status: 403 });
+    }
+    const title = preview == null ? "Prueba Push" : String(preview.title ?? "").trim().slice(0, 20);
+    const subtitle = preview == null ? "" : String(preview.subtitle ?? "").trim().slice(0, 30);
+    const content = preview == null ? "Notificación de prueba de Alentó." : String(preview.body ?? "").trim().slice(0, 240);
+    if (!title || !content) return NextResponse.json({ error: "Completa título y mensaje de prueba." }, { status: 400 });
+    const image = preview == null ? "" : String(preview.imageUrl ?? "");
+    // Solo imágenes cargadas a través del centro Push; la prueba nunca abre el destino comercial.
+    if (image && !/^\/api\/notification-images\/[a-zA-Z0-9_-]+$/.test(image)) {
+      return NextResponse.json({ error: "Imagen de prueba inválida." }, { status: 400 });
+    }
+    const message = {
+      title,
+      body: subtitle ? subtitle + " · " + content : content,
       url: "/notificaciones",
       tag: "alento-push-test",
-    });
+      ...(image ? { imageUrl: new URL(image, request.nextUrl.origin).toString() } : {}),
+    };
+    const result = action === "test-device"
+      ? await sendStaffPushToDevice(staffSession.userId, endpoint, message)
+      : await sendDriverPush({ ...message, driverId: staffSession.userId });
 
     return NextResponse.json({
       ok: result.ok,

@@ -230,3 +230,7 @@ Acceso de prueba Home 2: público por URL directa desde 2026-11-29 por autorizac
 ## Bienvenida oficial Home 1 — 2026-11-29
 
 Por aprobación del responsable tras la prueba móvil de Home 2, se actualiza únicamente la portada `/`: tema negro, logo original, eslogan, botón Pide ahora (sin deslizar) hacia `/menu` y acceso Inicia sesión hacia `/cuenta` (login real para invitados). Conserva imágenes configuradas, horario/cierre, contacto, SEO, PWA y redirección de colaboradores. Home 2 permanece experimental sin cambios. Validación en navegador pendiente de despliegue. Ver `docs/HOME_VARIANTS.md`.
+
+## Centro de notificaciones PWA — 2026-11-29
+
+Etapas 1–3: interfaz por cuatro vistas, conteos completos de suscripciones, audiencias vinculadas/anónimas, paginación server-side, filtros, revisión antes del envío y prueba genérica de un único dispositivo. Historial con estado parcial derivado. Sin cambios en esquema, VAPID, WhatsApp ni flujos transaccionales. Pendientes fiabilidad avanzada y programación; ver `docs/PUSH_NOTIFICATIONS.md`.

@@ -1,6 +1,7 @@
 import type { UserRole } from "@prisma/client";
 import webPush from "web-push";
 import { prisma } from "@/lib/prisma";
+import { pushAudienceWhere, type PushAudience } from "@/lib/pushCampaigns";
 
 export type DriverPushResult = {
   ok: boolean;
@@ -492,5 +493,29 @@ export async function sendCustomerPushToCustomer(
     },
   });
 
+  return sendPushToSubscriptions(subscriptions, input);
+}
+
+// Las campañas manuales usan los mismos filtros que sus contadores.
+// No modifica el envío transaccional ni las alertas de operación.
+export async function findPushCampaignRecipients(audience: PushAudience) {
+  return prisma.driverPushSubscription.findMany({
+    where: pushAudienceWhere(audience),
+    select: { id: true, userId: true, customerId: true, staffOptIn: true, customerOptIn: true, endpoint: true, p256dh: true, auth: true },
+  });
+}
+
+export async function sendPushCampaignRecipients(
+  recipients: Awaited<ReturnType<typeof findPushCampaignRecipients>>,
+  input: PushMessageInput,
+) {
+  return sendPushToSubscriptions(recipients, input);
+}
+
+export async function sendStaffPushToDevice(userId: number, endpoint: string, input: PushMessageInput) {
+  const subscriptions = await prisma.driverPushSubscription.findMany({
+    where: { endpoint, userId, staffOptIn: true, user: { active: true } },
+    select: { id: true, userId: true, customerId: true, staffOptIn: true, customerOptIn: true, endpoint: true, p256dh: true, auth: true },
+  });
   return sendPushToSubscriptions(subscriptions, input);
 }

@@ -1,16 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireStaffSession } from "@/lib/auth";
 import {
-  sendCustomerPush,
-  sendStaffPushToRoles,
+  findPushCampaignRecipients,
+  sendPushCampaignRecipients,
+  migrateLegacyCustomerPushSubscriptions,
   staffPushPublicKey,
 } from "@/lib/driverPush";
 import {
   isPushActionType,
   isPushAudience,
   normalizePushAction,
-  rolesForPushAudience,
+  isCustomerPushAudience,
+  PUSH_AUDIENCES,
+  pushAudienceWhere,
   type PushActionType,
   type PushAudience,
 } from "@/lib/pushCampaigns";
@@ -43,12 +47,14 @@ function authError(error: unknown) {
   );
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     await requireStaffSession(["ADMIN"]);
   } catch (error) {
     return authError(error);
   }
+
+  if (request.nextUrl.searchParams.get("view") === "center") return centerData(request);
 
   const [campaignRows, subscriptions, customerSubscriptions] = await Promise.all([
     prisma.pushCampaign.findMany({
@@ -125,6 +131,58 @@ export async function GET() {
   });
 }
 
+function pageNumber(raw: string | null) {
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? Math.min(n, 100000) : 1;
+}
+
+async function centerData(request: NextRequest) {
+  const params = request.nextUrl.searchParams;
+  const allWhere: Prisma.DriverPushSubscriptionWhereInput = { OR: [pushAudienceWhere("CUSTOMERS"), pushAudienceWhere("ALL_STAFF")] };
+  const filter = params.get("deviceAudience");
+  const q = (params.get("q") || "").trim().slice(0, 100);
+  const platform = (params.get("platform") || "").trim().slice(0, 30);
+  const browser = (params.get("browser") || "").trim().slice(0, 30);
+  const deviceWhere: Prisma.DriverPushSubscriptionWhereInput = { AND: [
+    isPushAudience(filter) ? pushAudienceWhere(filter) : allWhere,
+    ...(q ? [{ OR: [
+      { customer: { name: { contains: q, mode: "insensitive" as const } } },
+      { customer: { phone: { contains: q } } },
+      { user: { name: { contains: q, mode: "insensitive" as const } } },
+    ] }] : []),
+    ...(platform ? [{ userAgent: { contains: platform, mode: "insensitive" as const } }] : []),
+    ...(browser ? [{ userAgent: { contains: browser, mode: "insensitive" as const } }] : []),
+  ] };
+  const size = [10, 25, 50].includes(Number(params.get("size"))) ? Number(params.get("size")) : 10;
+  const page = pageNumber(params.get("page"));
+  const historyPage = pageNumber(params.get("historyPage"));
+  const historyAudience = params.get("historyAudience");
+  const period = params.get("period");
+  const days = period === "7" ? 7 : period === "30" ? 30 : period === "90" ? 90 : 0;
+  const campaignWhere: Prisma.PushCampaignWhereInput = {
+    ...(isPushAudience(historyAudience) ? { audience: historyAudience } : {}),
+    ...(days ? { createdAt: { gte: new Date(Date.now() - days * 86400000) } } : {}),
+  };
+  const [counts, uniqueCount, deviceCount, historyCount, aggregate, history, recent, devices, legacyCount, openCount] = await Promise.all([
+    Promise.all(PUSH_AUDIENCES.map(async (audience) => [audience, await prisma.driverPushSubscription.count({ where: pushAudienceWhere(audience) })] as const)),
+    prisma.driverPushSubscription.count({ where: allWhere }),
+    prisma.driverPushSubscription.count({ where: deviceWhere }),
+    prisma.pushCampaign.count({ where: campaignWhere }),
+    prisma.pushCampaign.aggregate({ _count: { _all: true }, _sum: { webTargetCount: true, webDeliveredCount: true, failedCount: true } }),
+    prisma.pushCampaign.findMany({ where: campaignWhere, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (historyPage - 1) * 10, take: 10, include: { _count: { select: { opens: { where: { channel: "WEB" } } } } } }),
+    prisma.pushCampaign.findMany({ orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5, include: { _count: { select: { opens: { where: { channel: "WEB" } } } } } }),
+    prisma.driverPushSubscription.findMany({ where: deviceWhere, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: (page - 1) * size, take: size, select: { id: true, userAgent: true, lastSuccessAt: true, createdAt: true, updatedAt: true, staffOptIn: true, customerOptIn: true, user: { select: { id: true, name: true, roles: true, active: true } }, customer: { select: { id: true, name: true, phone: true } } } }),
+    prisma.customerPushSubscription.count(),
+    prisma.pushCampaignOpen.count({ where: { channel: "WEB" } }),
+  ]);
+  const serialize = (rows: typeof history) => rows.map(({ _count, ...row }) => ({ ...row, openedCount: _count.opens, channels: ["WEB"] }));
+  return NextResponse.json({
+    summary: { campaigns: aggregate._count._all, targeted: aggregate._sum.webTargetCount ?? 0, accepted: aggregate._sum.webDeliveredCount ?? 0, failed: aggregate._sum.failedCount ?? 0, opened: openCount, uniqueCount },
+    configured: Boolean(staffPushPublicKey()), counts: Object.fromEntries(counts),
+    devices, deviceCount, history: serialize(history), historyCount, recent: serialize(recent), legacyCount,
+  });
+}
+
 export async function POST(request: NextRequest) {
   const requestId = requestIdFromHeaders(request.headers);
   let session;
@@ -189,7 +247,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const roles = rolesForPushAudience(audience);
+  if (!staffPushPublicKey()) return NextResponse.json({ error: "Web Push no está configurado." }, { status: 503 });
+  if (isCustomerPushAudience(audience)) await migrateLegacyCustomerPushSubscriptions();
+  const recipients = await findPushCampaignRecipients(audience);
+  if (!recipients.length) return NextResponse.json({ error: "No hay suscripciones para esta audiencia." }, { status: 409 });
+  if (body?.confirmedTargetCount !== undefined && body.confirmedTargetCount !== recipients.length) {
+    return NextResponse.json({ error: "La audiencia cambió. Actualiza y confirma nuevamente antes de enviar.", targeted: recipients.length }, { status: 409 });
+  }
   const campaign = await prisma.pushCampaign.create({
     data: {
       title,
@@ -207,13 +271,12 @@ export async function POST(request: NextRequest) {
   });
 
   const absoluteImage = absoluteImageUrl(request, imageUrl);
-  let webTargetCount = 0;
+  let webTargetCount = recipients.length;
   let webDeliveredCount = 0;
   let failedCount = 0;
 
   try {
-    const result = audience === "CUSTOMERS"
-      ? await sendCustomerPush({
+    const result = await sendPushCampaignRecipients(recipients, {
       title,
       body: subtitle ? `${subtitle} · ${message}` : message,
       url: actionValue,
@@ -222,18 +285,7 @@ export async function POST(request: NextRequest) {
       campaignId: campaign.id,
       imageUrl: absoluteImage,
       requireInteraction: true,
-    })
-      : await sendStaffPushToRoles({
-          roles,
-          title,
-          body: subtitle ? `${subtitle} · ${message}` : message,
-          url: actionValue,
-          tag: `alento-campaign-${campaign.id}`,
-          kind: "CUSTOM_CAMPAIGN",
-          campaignId: campaign.id,
-          imageUrl: absoluteImage,
-          requireInteraction: true,
-        });
+    });
 
     webTargetCount = result.targeted;
     webDeliveredCount = result.sent;

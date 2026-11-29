@@ -1092,3 +1092,7 @@ Ajuste posterior aprobado de Home 1: bienvenida compacta con colores de marca (n
 Actualización visual aprobada de `/login`: ingreso sin contraseña mediante WhatsApp, CTA amarillo y beneficios claros; botón Iniciar como colaborador conservado, fondo administrable e icono original. Ver `docs/AUTH_ROLES_AND_PUBLIC_APP.md`. Sin cambios en contratos de autenticación. Validación productiva pendiente.
 
 Ajuste visual aprobado del acceso de colaboradores: campos con iconos y control mostrar/ocultar contraseña, botón amarillo con borde rojo, retorno a acceso de clientes. Se elimina Volver al menú de ambos modos de `/login` y se conserva navegación inferior. Sin cambios de autenticación. Ver `docs/AUTH_ROLES_AND_PUBLIC_APP.md`.
+
+## Centro de notificaciones PWA — 2026-11-29
+
+Etapas 1–3: interfaz por cuatro vistas, conteos completos de suscripciones, audiencias vinculadas/anónimas, paginación server-side, filtros, revisión antes del envío y prueba genérica de un único dispositivo. Historial con estado parcial derivado. Sin cambios en esquema, VAPID, WhatsApp ni flujos transaccionales. Pendientes fiabilidad avanzada y programación; ver `docs/PUSH_NOTIFICATIONS.md`.

@@ -1,7 +1,9 @@
-import type { UserRole } from "@prisma/client";
+import type { Prisma, UserRole } from "@prisma/client";
 
 export type PushAudience =
   | "CUSTOMERS"
+  | "CUSTOMERS_LINKED"
+  | "CUSTOMERS_UNLINKED"
   | "ALL_STAFF"
   | "DRIVERS"
   | "KITCHEN"
@@ -19,7 +21,7 @@ export type PushActionType =
 export function rolesForPushAudience(
   audience: PushAudience,
 ): UserRole[] {
-  if (audience === "CUSTOMERS") return [];
+  if (isCustomerPushAudience(audience)) return [];
   if (audience === "DRIVERS") return ["DRIVER", "DISPATCH"];
   if (audience === "KITCHEN") return ["KITCHEN"];
   if (audience === "ADMIN") return ["ADMIN"];
@@ -36,7 +38,7 @@ export function rolesForPushAudience(
 }
 
 export function defaultPushPath(audience: PushAudience) {
-  if (audience === "CUSTOMERS") return "/";
+  if (isCustomerPushAudience(audience)) return "/";
   if (audience === "DRIVERS") return "/repartidor";
   if (audience === "KITCHEN") return "/cocina";
   if (audience === "ADMIN") return "/interno";
@@ -87,6 +89,8 @@ export function isPushAudience(
 ): value is PushAudience {
   return [
     "CUSTOMERS",
+    "CUSTOMERS_LINKED",
+    "CUSTOMERS_UNLINKED",
     "ALL_STAFF",
     "DRIVERS",
     "KITCHEN",
@@ -105,4 +109,33 @@ export function isPushActionType(
   value: unknown,
 ): value is PushActionType {
   return ["APP", "SECTION", "WEB", "NONE"].includes(String(value));
+}
+
+export const PUSH_AUDIENCES: PushAudience[] = [
+  "CUSTOMERS", "CUSTOMERS_LINKED", "CUSTOMERS_UNLINKED", "DRIVERS", "KITCHEN", "POS", "ADMIN", "ALL_STAFF",
+];
+
+export function isCustomerPushAudience(audience: PushAudience) {
+  return audience === "CUSTOMERS" || audience === "CUSTOMERS_LINKED" || audience === "CUSTOMERS_UNLINKED";
+}
+
+// Única selección para el conteo y para el envío manual.
+export function pushAudienceWhere(audience: PushAudience): Prisma.DriverPushSubscriptionWhereInput {
+  if (isCustomerPushAudience(audience)) {
+    return {
+      customerOptIn: true,
+      ...(audience === "CUSTOMERS_LINKED" ? { customerId: { not: null } } : {}),
+      ...(audience === "CUSTOMERS_UNLINKED" ? { customerId: null } : {}),
+    };
+  }
+  return { staffOptIn: true, user: { active: true, roles: { hasSome: rolesForPushAudience(audience) } } };
+}
+
+export function pushCampaignStatus(status: string, target: number, accepted: number, failed: number) {
+  if (status === "DRAFT") return "DRAFT";
+  if (status === "SENDING") return "SENDING";
+  if (target === 0 && accepted === 0 && failed === 0) return "NO_RECIPIENTS";
+  if (accepted > 0 && (failed > 0 || accepted < target)) return "PARTIAL";
+  if (accepted > 0) return "SENT";
+  return "FAILED";
 }

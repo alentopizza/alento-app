@@ -1,96 +1,44 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import StaffPushDeviceControl from "@/components/StaffPushDeviceControl";
-import {
-  BellRing,
-  CheckCircle2,
-  Eye,
-  RefreshCcw,
-  Send,
-  Smartphone,
-  UploadCloud,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { defaultPushPath, isCustomerPushAudience, isPushAudience, normalizePushAction, pushCampaignStatus, type PushActionType, type PushAudience } from "@/lib/pushCampaigns";
+import { BellRing, CheckCircle2, ChevronLeft, ChevronRight, Eye, History, LayoutDashboard, RefreshCcw, Send, Smartphone, UploadCloud, Users, X } from "lucide-react";
 
 type Campaign = {
-  id: string;
-  title: string;
-  subtitle: string | null;
-  body: string;
-  imageUrl: string | null;
-  audience: string;
-  channels: string[];
-  actionType: string;
-  actionValue: string | null;
-  status: string;
-  createdByName: string;
-  webTargetCount: number;
-  webDeliveredCount: number;
-  failedCount: number;
-  openedCount: number;
-  sentAt: string | null;
-  createdAt: string;
+  id: string; title: string; subtitle: string | null; body: string; imageUrl: string | null;
+  audience: string; actionType: string; actionValue: string | null; status: string; createdByName: string;
+  webTargetCount: number; webDeliveredCount: number; failedCount: number; openedCount: number; sentAt: string | null; createdAt: string;
 };
-
-type DeliveryDevice = {
-  id: string;
-  userAgent: string | null;
-  lastSuccessAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  user: {
-    id: number;
-    name: string;
-    email: string;
-    roles: string[];
-  };
+type Device = {
+  id: string; userAgent: string | null; lastSuccessAt: string | null; createdAt: string; updatedAt: string;
+  staffOptIn: boolean; customerOptIn: boolean;
+  user: { id: number; name: string; roles: string[]; active: boolean } | null;
+  customer: { id: number; name: string; phone: string | null } | null;
 };
-
-type CustomerDeliveryDevice = {
-  id: string;
-  userAgent: string | null;
-  lastSuccessAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  customer: {
-    id: number;
-    name: string;
-    email: string | null;
-    phone: string | null;
-  } | null;
+type Center = {
+  summary: { campaigns: number; targeted: number; accepted: number; failed: number; opened: number; uniqueCount: number };
+  configured: boolean; counts: Record<PushAudience, number>; devices: Device[]; deviceCount: number;
+  history: Campaign[]; historyCount: number; recent: Campaign[]; legacyCount: number;
 };
+type Tab = "summary" | "create" | "audiences" | "history";
 
-type DeliveryState = {
-  webConfigured: boolean;
-  webDevices: number;
-  staffWebDevices?: number;
-  customerWebDevices?: number;
-  devices: DeliveryDevice[];
-  customerDevices?: CustomerDeliveryDevice[];
-};
-
-const audienceOptions = [
-  { id: "CUSTOMERS", label: "Clientes" },
+const audienceOptions: { id: PushAudience; label: string }[] = [
+  { id: "CUSTOMERS", label: "Todos los clientes" },
+  { id: "CUSTOMERS_LINKED", label: "Clientes vinculados" },
+  { id: "CUSTOMERS_UNLINKED", label: "Clientes sin vincular" },
   { id: "DRIVERS", label: "Repartidores" },
   { id: "KITCHEN", label: "Cocina" },
   { id: "POS", label: "POS / Caja" },
   { id: "ADMIN", label: "Administración" },
   { id: "ALL_STAFF", label: "Todo el equipo" },
 ];
-
-const ALENTO_PUSH_ICON =
-  "https://storage.googleapis.com/glide-prod.appspot.com/uploads-v2/ka91FhewP8WCQ2jD9VzF/pub/esHVvv9U23OXjH5ATQqA.png";
-
-const sectionOptions = [
-  { value: "/repartidor", label: "Repartidor" },
-  { value: "/cocina", label: "Cocina" },
-  { value: "/pedidos", label: "Pedidos" },
-  { value: "/interno", label: "Punto de venta" },
-  { value: "/caja", label: "Caja" },
-];
-
+const ALENTO_PUSH_ICON = "https://storage.googleapis.com/glide-prod.appspot.com/uploads-v2/ka91FhewP8WCQ2jD9VzF/pub/esHVvv9U23OXjH5ATQqA.png";
+const tabs = [{ id: "summary", label: "Resumen", Icon: LayoutDashboard }, { id: "create", label: "Crear campaña", Icon: Send }, { id: "audiences", label: "Audiencias", Icon: Users }, { id: "history", label: "Historial", Icon: History }] as const;
+const card = "alento-card min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5";
+const input = "alento-input mt-1.5 min-h-11 w-full rounded-xl px-3 py-2 text-sm";
+const secondary = "inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-sm font-bold text-neutral-800 hover:bg-neutral-50 disabled:opacity-40";
+const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[var(--brand-red)] px-4 py-2 text-sm font-bold text-white hover:brightness-95 disabled:opacity-40";
 
 async function optimizePushImage(file: File) {
   if (!file.type.startsWith("image/")) return file;
@@ -156,33 +104,6 @@ function moneylessDate(value: string | null) {
   }).format(new Date(value));
 }
 
-function audienceLabel(value: string) {
-  return audienceOptions.find((item) => item.id === value)?.label ?? value;
-}
-
-function actionLabel(campaign: Campaign) {
-  if (campaign.actionType === "NONE") return "Sin acción";
-  if (campaign.actionType === "WEB") return "Web";
-  if (campaign.actionType === "SECTION") return "Sección";
-  return "Aplicación";
-}
-
-function deviceMatchesAudience(
-  device: DeliveryDevice,
-  audience: string,
-) {
-  const roles = new Set(device.user.roles);
-  if (audience === "ALL_STAFF") return roles.size > 0;
-  if (audience === "DRIVERS") {
-    return roles.has("DRIVER") || roles.has("DISPATCH");
-  }
-  if (audience === "KITCHEN") return roles.has("KITCHEN");
-  if (audience === "ADMIN") return roles.has("ADMIN");
-  if (audience === "POS") {
-    return roles.has("POS") || roles.has("CASHIER");
-  }
-  return false;
-}
 
 function deviceLabel(userAgent: string | null) {
   const ua = userAgent || "";
@@ -211,128 +132,91 @@ function deviceLabel(userAgent: string | null) {
   return `${platform} · ${browser}`;
 }
 
-function CampaignMetric({
-  label,
-  value,
-  icon: Icon,
-}: {
-  label: string;
-  value: string | number;
-  icon: LucideIcon;
-}) {
-  return (
-    <div className="rounded-xl bg-[#faf9f7] px-2 py-2 text-center">
-      <Icon className="mx-auto h-3.5 w-3.5 text-neutral-400" />
-      <b className="mt-1 block alento-ui-label text-neutral-900">
-        {String(value)}
-      </b>
-      <span className="alento-ui-micro uppercase tracking-[.08em] text-neutral-400">
-        {label}
-      </span>
-    </div>
-  );
+
+function audienceLabel(value: string) { return audienceOptions.find((item) => item.id === value)?.label ?? value; }
+
+function sectionsFor(audience: PushAudience) {
+  if (isCustomerPushAudience(audience)) return [{ value: "/", label: "Inicio" }, { value: "/menu", label: "Menú" }, { value: "/cart", label: "Carrito" }, { value: "/cuenta", label: "Mi cuenta" }];
+  const options = [{ value: "/repartidor", label: "Repartidor" }, { value: "/cocina", label: "Cocina" }, { value: "/pedidos", label: "Pedidos" }, { value: "/interno", label: "Punto de venta" }, { value: "/caja", label: "Caja" }];
+  if (audience === "DRIVERS") return options.filter((item) => item.value === "/repartidor");
+  if (audience === "KITCHEN") return options.filter((item) => item.value === "/cocina");
+  if (audience === "POS") return options.filter((item) => ["/interno", "/pedidos", "/caja"].includes(item.value));
+  return options;
+}
+
+function Status({ campaign }: { campaign: Campaign }) {
+  const status = pushCampaignStatus(campaign.status, campaign.webTargetCount, campaign.webDeliveredCount, campaign.failedCount);
+  const labels: Record<string, string> = { SENT: "Enviada", PARTIAL: "Envío parcial", FAILED: "Fallida", DRAFT: "Borrador", SENDING: "Enviando", NO_RECIPIENTS: "Sin destinatarios" };
+  return <span className={"inline-block rounded-full px-2 py-1 text-xs font-semibold " + (status === "SENT" ? "bg-emerald-50 text-emerald-700" : status === "PARTIAL" ? "bg-amber-100 text-amber-800" : status === "FAILED" ? "bg-red-50 text-red-700" : "bg-neutral-100 text-neutral-700")}>{labels[status] ?? status}</span>;
+}
+
+function Pager({ page, total, size, onChange }: { page: number; total: number; size: number; onChange: (page: number) => void }) {
+  const pages = Math.max(1, Math.ceil(total / size));
+  return <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-neutral-600">
+    <span>{total ? Math.min(total, (page - 1) * size + 1) : 0}–{Math.min(total, page * size)} de {total}</span>
+    <div className="flex items-center gap-2"><button type="button" className={secondary} disabled={page <= 1} onClick={() => onChange(page - 1)} aria-label="Página anterior"><ChevronLeft size={17} /></button><span>{page} / {pages}</span><button type="button" className={secondary} disabled={page >= pages} onClick={() => onChange(page + 1)} aria-label="Página siguiente"><ChevronRight size={17} /></button></div>
+  </div>;
+}
+
+function CampaignTable({ rows, onDetail }: { rows: Campaign[]; onDetail: (row: Campaign) => void }) {
+  return <div className="overflow-x-auto"><table className="w-full min-w-[660px] text-left text-sm">
+    <thead className="bg-neutral-100 text-xs text-neutral-600"><tr>{["Campaña", "Audiencia", "Estado", "Objetivo", "Aceptados", "Fallos", "Aperturas"].map((label) => <th key={label} scope="col" className="px-3 py-3 font-bold">{label}</th>)}</tr></thead>
+    <tbody>{rows.map((row) => <tr key={row.id} className="border-b border-neutral-100 last:border-0">
+      <td className="px-3 py-3"><button type="button" onClick={() => onDetail(row)} className="text-left font-bold text-neutral-900 hover:underline">{row.title}</button><p className="mt-1 text-xs text-neutral-500">{moneylessDate(row.sentAt || row.createdAt)}</p></td>
+      <td className="px-3 py-3">{audienceLabel(row.audience)}</td><td className="px-3 py-3"><Status campaign={row} /></td><td className="px-3 py-3 tabular-nums">{row.webTargetCount}</td><td className="px-3 py-3 tabular-nums">{row.webDeliveredCount}</td><td className="px-3 py-3 tabular-nums">{row.failedCount}</td><td className="px-3 py-3 tabular-nums">{row.openedCount}{row.webDeliveredCount > 0 ? " · " + Math.round(100 * row.openedCount / row.webDeliveredCount) + "%" : ""}</td>
+    </tr>)}</tbody>
+  </table>{!rows.length && <p className="py-8 text-center text-sm text-neutral-500">No hay campañas para mostrar.</p>}</div>;
 }
 
 export default function PushCampaignManager() {
-  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
-  const [delivery, setDelivery] = useState<DeliveryState>({
-    webConfigured: false,
-    webDevices: 0,
-    devices: [],
-  });
+  const [tab, setTab] = useState<Tab>("summary");
+  const [data, setData] = useState<Center | null>(null);
   const [loading, setLoading] = useState(true);
-  const [sending, setSending] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-
+  const [deviceAudience, setDeviceAudience] = useState("ALL");
+  const [q, setQ] = useState("");
+  const [platform, setPlatform] = useState("");
+  const [browser, setBrowser] = useState("");
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(10);
+  const [historyAudience, setHistoryAudience] = useState("ALL");
+  const [period, setPeriod] = useState("ALL");
+  const [historyPage, setHistoryPage] = useState(1);
+  const [detail, setDetail] = useState<Campaign | null>(null);
+  const [step, setStep] = useState(1);
+  const [audience, setAudience] = useState<PushAudience | "">("");
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [body, setBody] = useState("");
   const [imageUrl, setImageUrl] = useState("");
-  const [audience, setAudience] = useState("DRIVERS");
-  const channels = ["WEB"];
-  const [actionType, setActionType] = useState("APP");
-  const [actionValue, setActionValue] = useState("/repartidor");
-
+  const [actionType, setActionType] = useState<PushActionType>("APP");
+  const [actionValue, setActionValue] = useState("");
+  const [confirmedCount, setConfirmedCount] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const inFlight = useRef(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
-
-  async function load() {
-    setLoading(true);
-    try {
-      const response = await fetch("/api/push-campaigns", {
-        cache: "no-store",
-      });
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(
-          data.error || "No fue posible cargar las campañas Push.",
-        );
-      }
-
-      setCampaigns(data.campaigns ?? []);
-      setDelivery(
-        data.delivery ?? {
-          webConfigured: false,
-          webDevices: 0,
-          devices: [],
-        },
-      );
-    } catch (loadError) {
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "No fue posible cargar las campañas.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
+  const count = audience ? data?.counts[audience] ?? 0 : 0;
+  const load = () => setRevision((n) => n + 1);
 
   useEffect(() => {
-    void load();
-  }, []);
-
-  useEffect(() => {
-    if (actionType !== "SECTION") return;
-    if (audience === "CUSTOMERS") setActionValue("/");
-    else if (audience === "DRIVERS") setActionValue("/repartidor");
-    else if (audience === "KITCHEN") setActionValue("/cocina");
-    else if (audience === "POS") setActionValue("/interno");
-    else if (audience === "ADMIN") setActionValue("/interno");
-  }, [actionType, audience]);
-
-  const totalDelivered = useMemo(
-    () =>
-      campaigns.reduce(
-        (sum, campaign) =>
-          sum + campaign.webDeliveredCount,
-        0,
-      ),
-    [campaigns],
-  );
-
-  const totalOpened = useMemo(
-    () =>
-      campaigns.reduce(
-        (sum, campaign) => sum + campaign.openedCount,
-        0,
-      ),
-    [campaigns],
-  );
-
-  const audienceDevices = useMemo(
-    () =>
-      delivery.devices.filter((device) =>
-        deviceMatchesAudience(device, audience),
-      ),
-    [delivery.devices, audience],
-  );
-
-  const audienceDeviceCount =
-    audience === "CUSTOMERS"
-      ? delivery.customerWebDevices ?? 0
-      : audienceDevices.length;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({ view: "center", deviceAudience, q, platform, browser, page: String(page), size: String(size), historyAudience, period, historyPage: String(historyPage) });
+        const response = await fetch("/api/push-campaigns?" + params, { cache: "no-store", signal: controller.signal });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "No fue posible cargar el centro Push.");
+        if (!controller.signal.aborted) setData(result as Center);
+      } catch (err) {
+        if (!controller.signal.aborted) { setData(null); setError(err instanceof Error ? err.message : "No fue posible cargar el centro Push."); }
+      } finally { if (!controller.signal.aborted) setLoading(false); }
+    }, 180);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [deviceAudience, q, platform, browser, page, size, historyAudience, period, historyPage, revision]);
 
   async function uploadImage(file: File) {
     setUploading(true);
@@ -379,638 +263,71 @@ export default function PushCampaignManager() {
     }
   }
 
-  async function sendCampaign() {
-    if (sending) return;
 
-    setSending(true);
-    setError("");
-    setNotice("");
-
-    try {
-      const response = await fetch("/api/push-campaigns", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          subtitle,
-          body,
-          imageUrl: imageUrl || null,
-          audience,
-          channels,
-          actionType,
-          actionValue,
-        }),
-      });
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.error || "No fue posible enviar la notificación.",
-        );
-      }
-
-      const targeted = Number(data.delivery?.targeted ?? 0);
-      const delivered = Number(data.delivery?.delivered ?? 0);
-      const failed = Number(data.delivery?.failed ?? 0);
-
-      setNotice(
-        targeted === 0
-          ? `La campaña se guardó, pero no hay suscripciones PWA para ${audienceLabel(audience)}.`
-          : delivered > 0
-            ? `Push enviado: ${delivered} de ${targeted} suscripción(es) aceptadas${failed > 0 ? ` · ${failed} fallo(s)` : ""}.`
-            : `Se encontraron ${targeted} suscripción(es), pero el servicio Push no aceptó el envío.`,
-      );
-
-      setTitle("");
-      setSubtitle("");
-      setBody("");
-      setImageUrl("");
-      setActionType("APP");
-      setActionValue(
-        audience === "DRIVERS"
-          ? "/repartidor"
-          : audience === "KITCHEN"
-            ? "/cocina"
-            : "/interno",
-      );
-
-      await load();
-    } catch (sendError) {
-      setError(
-        sendError instanceof Error
-          ? sendError.message
-          : "No fue posible enviar la notificación.",
-      );
-    } finally {
-      setSending(false);
-    }
+  function chooseAudience(value: string) {
+    if (!isPushAudience(value)) { setAudience(""); setActionValue(""); return; }
+    setAudience(value); setActionValue(actionType === "SECTION" ? sectionsFor(value)[0].value : defaultPushPath(value)); setConfirmedCount(null);
   }
-
-  return (
-    <div className="space-y-4">
-      <header className="rounded-[26px] bg-[radial-gradient(circle_at_88%_14%,rgba(229,28,17,.34),transparent_25%),linear-gradient(135deg,#09090a,#171719)] px-6 py-5 text-white shadow-[0_18px_50px_rgba(0,0,0,.18)]">
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-          <div>
-            <p className="alento-ui-micro font-black uppercase tracking-[.2em] text-red-300/70">
-              Centro Push
-            </p>
-            <h1 className="mt-1 text-[28px] font-black tracking-[-.04em]">
-              Notificaciones PWA
-            </h1>
-            <p className="mt-1.5 max-w-2xl alento-ui-control leading-5 text-white/55">
-              Envía mensajes manuales al equipo y conserva métricas de
-              entrega y apertura.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-2xl border border-white/10 bg-white/[.055] px-4 py-2.5 text-center">
-              <span className="alento-ui-micro uppercase tracking-[.12em] text-white/35">
-                Campañas
-              </span>
-              <b className="mt-1 block text-xl">{campaigns.length}</b>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-white/[.055] px-4 py-2.5 text-center">
-              <span className="alento-ui-micro uppercase tracking-[.12em] text-white/35">
-                Entregas
-              </span>
-              <b className="mt-1 block text-xl">{totalDelivered}</b>
-            </div>
-            <div className="rounded-2xl border border-white/10 bg-white/[.055] px-4 py-2.5 text-center">
-              <span className="alento-ui-micro uppercase tracking-[.12em] text-white/35">
-                Vistas
-              </span>
-              <b className="mt-1 block text-xl">{totalOpened}</b>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {error && (
-        <p className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
-          {notice}
-        </p>
-      )}
-
-      <div className="grid gap-4 2xl:grid-cols-[minmax(0,1.15fr)_minmax(360px,.85fr)]">
-        <section className="alento-card rounded-[26px] p-4 sm:p-5">
-          <div className="flex items-start justify-between gap-4 border-b border-neutral-100 pb-4">
-            <div>
-              <p className="alento-ui-micro font-black uppercase tracking-[.14em] text-neutral-400">
-                Nuevo mensaje
-              </p>
-              <h2 className="mt-1 text-xl font-black tracking-[-.03em]">
-                Crear notificación
-              </h2>
-            </div>
-            <Send className="h-5 w-5 text-[var(--brand-red)]" />
-          </div>
-
-          <div className="mt-4 grid gap-4">
-            <label>
-              <span className="flex items-center justify-between alento-ui-label font-bold text-neutral-700">
-                Título
-                <em className="not-italic text-neutral-400">
-                  {title.length}/20
-                </em>
-              </span>
-              <input
-                value={title}
-                maxLength={20}
-                onChange={(event) => setTitle(event.target.value)}
-                className="alento-input mt-1.5 h-11 w-full rounded-xl px-3.5"
-                placeholder="Ej. Reunión a las 4"
-              />
-            </label>
-
-            <label>
-              <span className="flex items-center justify-between alento-ui-label font-bold text-neutral-700">
-                Subtítulo
-                <em className="not-italic text-neutral-400">
-                  {subtitle.length}/30
-                </em>
-              </span>
-              <input
-                value={subtitle}
-                maxLength={30}
-                onChange={(event) => setSubtitle(event.target.value)}
-                className="alento-input mt-1.5 h-11 w-full rounded-xl px-3.5"
-                placeholder="Opcional"
-              />
-            </label>
-
-            <label>
-              <span className="flex items-center justify-between alento-ui-label font-bold text-neutral-700">
-                Mensaje
-                <em className="not-italic text-neutral-400">
-                  {body.length}/240
-                </em>
-              </span>
-              <textarea
-                value={body}
-                maxLength={240}
-                onChange={(event) => setBody(event.target.value)}
-                className="alento-input mt-1.5 min-h-[105px] w-full resize-none rounded-xl px-3.5 py-3"
-                placeholder="Escribe el mensaje que recibirá el equipo..."
-              />
-            </label>
-
-            <div>
-              <span className="alento-ui-label font-bold text-neutral-700">
-                Imagen opcional
-              </span>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  if (file) void uploadImage(file);
-                }}
-              />
-
-              {imageUrl ? (
-                <div className="mt-2 flex items-center gap-3 rounded-2xl border border-neutral-200 bg-[#faf9f7] p-2.5">
-                  <img
-                    src={imageUrl}
-                    alt=""
-                    className="h-16 w-24 rounded-xl object-cover"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <b className="alento-ui-label">Imagen cargada</b>
-                    <p className="mt-1 alento-ui-label text-neutral-400">
-                      Se mostrará expandida cuando el dispositivo lo soporte.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setImageUrl("")}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl border border-neutral-200 bg-white"
-                    aria-label="Quitar imagen"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => fileRef.current?.click()}
-                  disabled={uploading}
-                  className="mt-2 flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-neutral-300 bg-[#faf9f7] alento-ui-label font-bold text-neutral-600 disabled:opacity-50"
-                >
-                  {uploading ? (
-                    <RefreshCcw className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <UploadCloud className="h-4 w-4" />
-                  )}
-                  {uploading ? "Cargando..." : "Seleccionar imagen"}
-                </button>
-              )}
-            </div>
-
-            <div className="grid gap-3 md:grid-cols-2">
-              <label>
-                <span className="alento-ui-label font-bold text-neutral-700">
-                  Audiencia
-                </span>
-                <select
-                  value={audience}
-                  onChange={(event) => setAudience(event.target.value)}
-                  className="alento-input mt-1.5 h-11 w-full rounded-xl px-3"
-                >
-                  {audienceOptions.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div>
-                <span className="alento-ui-label font-bold text-neutral-700">
-                  Canales
-                </span>
-                <div className="mt-1.5 grid grid-cols-1 gap-2">
-                  <button
-                    type="button"
-                    disabled
-                    className="h-11 rounded-xl border border-neutral-950 bg-neutral-950 alento-ui-micro font-black text-white"
-                  >
-                    PWA · {audienceDeviceCount}
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <fieldset className="rounded-2xl border border-neutral-200 bg-[#faf9f7] p-3.5">
-              <legend className="px-1 alento-ui-label font-bold text-neutral-700">
-                Al tocar, abrir
-              </legend>
-              <div className="grid gap-2 sm:grid-cols-4">
-                {[
-                  ["APP", "Aplicación"],
-                  ["SECTION", "Sección"],
-                  ["WEB", "Web"],
-                  ["NONE", "Nada"],
-                ].map(([value, label]) => (
-                  <label
-                    key={value}
-                    className={
-                      "flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 alento-ui-micro font-bold " +
-                      (actionType === value
-                        ? "border-neutral-950 bg-white text-neutral-950"
-                        : "border-transparent text-neutral-500")
-                    }
-                  >
-                    <input
-                      type="radio"
-                      name="push-action"
-                      value={value}
-                      checked={actionType === value}
-                      onChange={() => setActionType(value)}
-                    />
-                    {label}
-                  </label>
-                ))}
-              </div>
-
-              {actionType === "SECTION" && (
-                <select
-                  value={actionValue}
-                  onChange={(event) => setActionValue(event.target.value)}
-                  className="alento-input mt-3 h-11 w-full rounded-xl px-3"
-                >
-                  {sectionOptions.map((section) => (
-                    <option key={section.value} value={section.value}>
-                      {section.label}
-                    </option>
-                  ))}
-                </select>
-              )}
-
-              {actionType === "WEB" && (
-                <input
-                  value={actionValue}
-                  onChange={(event) => setActionValue(event.target.value)}
-                  className="alento-input mt-3 h-11 w-full rounded-xl px-3.5"
-                  placeholder="https://..."
-                />
-              )}
-            </fieldset>
-
-            <button
-              type="button"
-              onClick={() => void sendCampaign()}
-              disabled={sending || !title.trim() || !body.trim() || !channels.length}
-              className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-[var(--brand-red)] px-5 alento-ui-control font-black text-white shadow-[0_10px_24px_rgba(226,26,34,.22)] disabled:opacity-40"
-            >
-              <Send className="h-4 w-4" />
-              {sending ? "Enviando..." : "Enviar notificación"}
-            </button>
-          </div>
-        </section>
-
-        <aside className="space-y-4">
-          <section className="rounded-[26px] border border-neutral-200 bg-white p-4">
-            <p className="alento-ui-micro font-black uppercase tracking-[.14em] text-neutral-400">
-              Vista previa
-            </p>
-            <div className="mt-3 rounded-[24px] bg-[#111] p-3 text-white shadow-[0_18px_45px_rgba(0,0,0,.18)]">
-              {imageUrl && (
-                <img
-                  src={imageUrl}
-                  alt=""
-                  className="mb-3 aspect-[2/1] w-full rounded-2xl object-cover"
-                />
-              )}
-              <div className="flex items-start gap-3">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white">
-                  <img
-                    src={ALENTO_PUSH_ICON}
-                    alt="Alentó Pizza"
-                    className="h-10 w-10 rounded-xl object-cover"
-                  />
-                </span>
-                <div className="min-w-0">
-                  <b className="block truncate text-[13px]">
-                    {title || "Título de la notificación"}
-                  </b>
-                  {subtitle && (
-                    <span className="mt-0.5 block truncate alento-ui-micro font-semibold text-white/60">
-                      {subtitle}
-                    </span>
-                  )}
-                  <p className="mt-1 alento-ui-label leading-4 text-white/65">
-                    {body || "Aquí aparecerá el mensaje que recibirá el equipo."}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <section className="rounded-[26px] border border-neutral-200 bg-white p-4">
-            <p className="alento-ui-micro font-black uppercase tracking-[.14em] text-neutral-400">
-              Estado de canal
-            </p>
-            <div className="mt-3">
-              <div className="flex items-center justify-between rounded-2xl border border-neutral-200 bg-[#faf9f7] p-3">
-                <span className="flex items-center gap-2 alento-ui-label font-bold">
-                  <img
-                    src={ALENTO_PUSH_ICON}
-                    alt=""
-                    className="h-5 w-5 rounded-md object-cover"
-                  />
-                  PWA Web Push
-                </span>
-                <span
-                  className={
-                    "rounded-full px-2 py-1 alento-ui-label " +
-                    (delivery.webConfigured
-                      ? "bg-emerald-100 text-emerald-700"
-                      : "bg-amber-100 text-amber-700")
-                  }
-                >
-                  {delivery.webConfigured
-                    ? `${audienceDeviceCount} para esta audiencia`
-                    : "Sin configurar"}
-                </span>
-              </div>
-            </div>
-          </section>
-
-          <StaffPushDeviceControl onChanged={() => void load()} />
-
-          <section className="rounded-[26px] border border-neutral-200 bg-white p-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="alento-ui-micro font-black uppercase tracking-[.14em] text-neutral-400">
-                  Suscripciones registradas
-                </p>
-                <p className="mt-1 alento-ui-micro leading-4 text-neutral-500">
-                  Son suscripciones Web Push, no instalaciones PWA confirmadas.
-                </p>
-              </div>
-              <span className="rounded-full bg-neutral-100 px-2.5 py-1 alento-ui-micro font-black text-neutral-600">
-                {delivery.webDevices}
-              </span>
-            </div>
-
-            <div className="mt-3 space-y-2">
-              {delivery.devices.length === 0 &&
-              (delivery.customerDevices?.length ?? 0) === 0 ? (
-                <div className="rounded-2xl border border-dashed border-neutral-200 px-3 py-5 text-center alento-ui-micro text-neutral-400">
-                  No hay suscripciones Push registradas.
-                </div>
-              ) : (
-                <>
-                  {(delivery.customerDevices ?? []).map((device) => (
-                    <div
-                      key={"customer-" + device.id}
-                      className="rounded-2xl border border-neutral-200 bg-[#faf9f7] px-3 py-3"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <b className="block truncate alento-ui-label text-neutral-900">
-                            {device.customer?.name || "Cliente sin sesión vinculada"}
-                          </b>
-                          <span className="mt-0.5 block alento-ui-label text-neutral-500">
-                            {deviceLabel(device.userAgent)}
-                          </span>
-                        </div>
-                        <span
-                          className={
-                            "shrink-0 rounded-full px-2 py-1 alento-ui-micro " +
-                            (audience === "CUSTOMERS"
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "bg-neutral-100 text-neutral-500")
-                          }
-                        >
-                          {audience === "CUSTOMERS"
-                            ? "En audiencia"
-                            : "Cliente"}
-                        </span>
-                      </div>
-                      <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1 alento-ui-micro font-semibold text-neutral-400">
-                        <span>Cliente</span>
-                        {device.customer?.phone && (
-                          <>
-                            <span>·</span>
-                            <span>{device.customer.phone}</span>
-                          </>
-                        )}
-                        <span>·</span>
-                        <span>
-                          Última entrega:{" "}
-                          {device.lastSuccessAt
-                            ? moneylessDate(device.lastSuccessAt)
-                            : "sin confirmar"}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-
-                  {delivery.devices.map((device) => (
-                    <div
-                      key={"staff-" + device.id}
-                      className="rounded-2xl border border-neutral-200 bg-[#faf9f7] px-3 py-3"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <b className="block truncate alento-ui-label text-neutral-900">
-                            {device.user.name}
-                          </b>
-                          <span className="mt-0.5 block alento-ui-label text-neutral-500">
-                            {deviceLabel(device.userAgent)}
-                          </span>
-                        </div>
-                        <span
-                          className={
-                            "shrink-0 rounded-full px-2 py-1 alento-ui-micro " +
-                            (deviceMatchesAudience(device, audience)
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "bg-neutral-100 text-neutral-500")
-                          }
-                        >
-                          {deviceMatchesAudience(device, audience)
-                            ? "En audiencia"
-                            : "Staff"}
-                        </span>
-                      </div>
-                      <div className="mt-2 flex flex-wrap gap-x-2 gap-y-1 alento-ui-micro font-semibold text-neutral-400">
-                        <span>{device.user.roles.join(", ") || "Sin rol"}</span>
-                        <span>·</span>
-                        <span>
-                          Última entrega:{" "}
-                          {device.lastSuccessAt
-                            ? moneylessDate(device.lastSuccessAt)
-                            : "sin confirmar"}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </>
-              )}
-            </div>
-          </section>
-        </aside>
-      </div>
-
-      <section className="alento-card rounded-[26px] p-4 sm:p-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="alento-ui-micro font-black uppercase tracking-[.14em] text-neutral-400">
-              Historial
-            </p>
-            <h2 className="mt-1 text-xl font-black tracking-[-.03em]">
-              Notificaciones enviadas
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={() => void load()}
-            disabled={loading}
-            className="flex h-9 items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 alento-ui-micro font-bold text-neutral-600"
-          >
-            <RefreshCcw className={"h-3.5 w-3.5 " + (loading ? "animate-spin" : "")} />
-            Actualizar
-          </button>
-        </div>
-
-        {loading ? (
-          <div className="py-12 text-center text-sm font-semibold text-neutral-400">
-            Cargando historial...
-          </div>
-        ) : campaigns.length === 0 ? (
-          <div className="mt-4 rounded-2xl border border-dashed border-neutral-200 py-12 text-center text-sm text-neutral-400">
-            Aún no hay campañas Push manuales.
-          </div>
-        ) : (
-          <div className="mt-4 space-y-2">
-            {campaigns.map((campaign) => {
-              const target = campaign.webTargetCount;
-              const delivered = campaign.webDeliveredCount;
-              const openRate =
-                delivered > 0
-                  ? Math.round((campaign.openedCount / delivered) * 100)
-                  : 0;
-
-              return (
-                <article
-                  key={campaign.id}
-                  className="grid gap-3 rounded-2xl border border-neutral-200 bg-white p-3.5 lg:grid-cols-[1fr_auto]"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <b className="truncate text-[13px] text-neutral-950">
-                        {campaign.title}
-                      </b>
-                      <span
-                        className={
-                          "rounded-full px-2 py-1 alento-ui-micro uppercase " +
-                          (campaign.status === "SENT"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-red-50 text-red-700")
-                        }
-                      >
-                        {campaign.status === "SENT" ? "Enviada" : "Fallida"}
-                      </span>
-                      <span className="rounded-full bg-neutral-100 px-2 py-1 alento-ui-micro font-bold text-neutral-500">
-                        {audienceLabel(campaign.audience)}
-                      </span>
-                    </div>
-                    <p className="mt-1 line-clamp-2 alento-ui-micro leading-4 text-neutral-500">
-                      {campaign.body}
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-1.5 alento-ui-micro font-bold text-neutral-400">
-                      <span>{moneylessDate(campaign.sentAt || campaign.createdAt)}</span>
-                      <span>·</span>
-                      <span>{campaign.createdByName}</span>
-                      <span>·</span>
-                      <span>PWA</span>
-                      <span>·</span>
-                      <span>{actionLabel(campaign)}</span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-1.5 lg:min-w-[360px]">
-                    <CampaignMetric
-                      label="Objetivo"
-                      value={target}
-                      icon={Smartphone}
-                    />
-                    <CampaignMetric
-                      label="Entregas"
-                      value={delivered}
-                      icon={CheckCircle2}
-                    />
-                    <CampaignMetric
-                      label="Fallos"
-                      value={campaign.failedCount}
-                      icon={X}
-                    />
-                    <CampaignMetric
-                      label="Vistas"
-                      value={`${campaign.openedCount} · ${openRate}%`}
-                      icon={Eye}
-                    />
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-
-        <p className="mt-3 alento-ui-label leading-4 text-neutral-400">
-          “Entregas” significa que el servicio Push aceptó el mensaje. “Vistas”
-          cuenta aperturas únicas al tocar la notificación.
-        </p>
-      </section>
-    </div>
-  );
+  function openTab(value: Tab) { if (!inFlight.current) { setTab(value); setDetail(null); } }
+  function openAudience(value: string) { setDeviceAudience(value); setPage(1); openTab("audiences"); }
+  function advance() {
+    setError("");
+    if (!audience) return;
+    if (step === 1 && (!data?.configured || !count || loading)) return;
+    if (step === 2) {
+      if (!title.trim() || !body.trim() || uploading) return;
+      try { normalizePushAction({ audience, actionType, actionValue }); }
+      catch (err) { setError(err instanceof Error ? err.message : "Destino inválido"); return; }
+    }
+    if (step === 3) { setConfirmedCount(count); }
+    setStep((n) => Math.min(4, n + 1));
+  }
+  async function sendCampaign() {
+    if (inFlight.current || !audience || !data?.configured || loading || !count || confirmedCount !== count || step !== 4) return;
+    inFlight.current = true; setSending(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/push-campaigns", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, subtitle, body, imageUrl: imageUrl || null, audience, channels: ["WEB"], actionType, actionValue, confirmedTargetCount: confirmedCount }) });
+      const result = await response.json();
+      if (!response.ok) {
+        if (response.status === 409) { setConfirmedCount(null); setStep(1); load(); }
+        throw new Error(result.error || "No fue posible enviar la campaña.");
+      }
+      const delivery = result.delivery;
+      setNotice("Resultado: " + delivery.delivered + " de " + delivery.targeted + " aceptadas · " + delivery.failed + " fallos. La aceptación no confirma lectura.");
+      setTitle(""); setSubtitle(""); setBody(""); setImageUrl(""); setAudience(""); setActionType("APP"); setActionValue(""); setConfirmedCount(null); setStep(1); setHistoryPage(1); setHistoryAudience("ALL"); setPeriod("ALL"); setTab("history"); load();
+    } catch (err) { setError(err instanceof Error ? err.message : "No fue posible enviar. Revisa el historial antes de repetir."); }
+    finally { inFlight.current = false; setSending(false); }
+  }
+  const preview = <div className={card}><h2 className="mb-3 text-lg font-black">Vista previa</h2><div className="rounded-2xl bg-neutral-950 p-4 text-white">
+    <div className="flex items-center gap-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={ALENTO_PUSH_ICON} alt="Alentó Pizza" className="h-9 w-9 rounded-lg object-contain" /><span className="text-xs text-white/70">Alentó Pizza · ahora</span></div>
+    <p className="mt-3 break-words font-bold">{title || "Título de la notificación"}</p><p className="mt-1 break-words text-sm text-white/85">{[subtitle, body].filter(Boolean).join(" · ") || "Aquí aparecerá tu mensaje."}</p>
+    {imageUrl && (/* eslint-disable-next-line @next/next/no-img-element */ <img src={imageUrl} alt="Imagen de campaña" className="mt-3 aspect-[2/1] w-full rounded-xl object-cover" />)}
+    </div><p className="mt-3 text-xs text-neutral-500">El aspecto final depende del sistema operativo y navegador.</p></div>;
+  const summary = data?.summary;
+  return <div className="space-y-4">
+    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[linear-gradient(110deg,#111,#171717_58%,#641018)] p-5 text-white"><div className="flex items-center gap-3"><BellRing className="h-8 w-8 text-[#ffcc00]" /><div><p className="text-xs font-bold uppercase tracking-wider text-red-300">Centro de notificaciones</p><h1 className="text-2xl font-black">Notificaciones PWA</h1><p className="mt-1 text-sm text-white/70">Campañas, audiencias y resultados.</p></div></div><button type="button" disabled={sending} onClick={() => openTab("create")} className={primary}><Send size={18} /> Nueva campaña</button></header>
+    <nav aria-label="Centro Push" className="flex flex-wrap gap-1 rounded-2xl border border-neutral-200 bg-white p-1.5">{tabs.map(({ id, label, Icon }) => <button key={id} type="button" disabled={sending} aria-current={tab === id ? "page" : undefined} className={"flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold " + (tab === id ? "bg-[#ffcc00] text-neutral-950" : "text-neutral-600 hover:bg-neutral-100")} onClick={() => openTab(id)}><Icon size={17} />{label}</button>)}</nav>
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-neutral-600"><span role="status">{loading ? "Actualizando datos…" : data ? data.configured ? "Web Push configurado" : "Web Push sin configurar" : "Datos no disponibles"}</span><button type="button" onClick={load} disabled={loading || sending} className={secondary}><RefreshCcw size={15} /> Actualizar</button></div>
+    {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
+    {notice && <p role="status" className="rounded-xl border border-neutral-200 bg-white p-3 text-sm text-neutral-800">{notice}</p>}
+    {data && data.legacyCount > 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Hay {data.legacyCount} registros históricos pendientes de integración. El alcance se vuelve a verificar antes del envío.</p>}
+    {tab === "summary" && <>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{[{label:"Campañas", value:summary?.campaigns, Icon:Send, accent:"text-red-600"}, {label:"Envíos aceptados", value:summary?.accepted, Icon:CheckCircle2, accent:"text-amber-600"}, {label:"Aperturas", value:summary?.opened, Icon:Eye, accent:"text-emerald-700"}, {label:"Suscripciones únicas", value:summary?.uniqueCount, Icon:Users, accent:"text-neutral-600"}].map(({label,value,Icon,accent}) => <div key={label} className={card}><Icon size={24} className={accent} /><p className="mt-2 text-sm font-bold text-neutral-600">{label}</p><b className="text-3xl tabular-nums">{value ?? "—"}</b></div>)}</div>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]"><section className={card}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-black">Campañas recientes</h2><button type="button" className={secondary} onClick={() => openTab("history")}>Ver historial</button></div><CampaignTable rows={data?.recent ?? []} onDetail={setDetail} /><p className="mt-3 text-xs text-neutral-500">Aceptados no equivale a leídos. Aperturas registradas al tocar la notificación.</p></section><aside className="space-y-3"><section className={card}><h2 className="mb-3 text-lg font-black">Audiencias</h2>{(["CUSTOMERS_LINKED","CUSTOMERS_UNLINKED","ALL_STAFF"] as const).map((id) => <button key={id} type="button" className="flex w-full items-center justify-between gap-2 border-b border-neutral-100 py-3 text-left text-sm last:border-0" onClick={() => openAudience(id)}><span>{audienceLabel(id)}</span><b>{data?.counts[id] ?? "—"} <span className="text-red-600">→</span></b></button>)}<p className="mt-2 text-xs text-neutral-500">Un dispositivo puede pertenecer a más de una audiencia.</p></section><StaffPushDeviceControl onChanged={load} /></aside></div>
+      <section className={card}><div className="flex items-center gap-3"><Smartphone size={23} /><div><h2 className="font-bold">Estado del canal Web Push</h2><p className="text-sm text-neutral-600">{data?.configured ? "Configuración disponible. Usa una prueba para verificar recepción." : "Configuración no confirmada."}</p></div></div></section>
+    </>}
+    {tab === "create" && <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]"><section className={card}><h2 className="text-xl font-black">Crear campaña</h2><div className="my-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{["Audiencia","Contenido","Vista previa","Confirmar"].map((label,i) => <div key={label} className={"rounded-xl p-2 text-center text-xs font-bold " + (step === i+1 ? "bg-[#ffcc00] text-neutral-950" : "bg-neutral-100 text-neutral-600")}>{i+1}. {label}</div>)}</div>
+      <fieldset disabled={sending} className="grid gap-4">
+      {step === 1 && <><p className="text-sm text-neutral-600">Selecciona la audiencia. El alcance cuenta suscripciones, no personas.</p><div className="grid gap-2 sm:grid-cols-2">{audienceOptions.map(({id,label}) => <button key={id} type="button" aria-pressed={audience === id} onClick={() => chooseAudience(id)} className={"rounded-xl border p-3 text-left " + (audience === id ? "border-red-600 bg-red-50" : "border-neutral-200 bg-white")}><span className="block font-bold">{label}</span><span className="text-sm text-neutral-600">{data?.counts[id] ?? "—"} suscripciones</span></button>)}</div></>}
+      {step === 2 && <><label className="text-sm font-bold">Título · {title.length}/20<input value={title} maxLength={20} onChange={(e)=>setTitle(e.target.value)} className={input} placeholder="Escribe un título" /></label><label className="text-sm font-bold">Subtítulo · {subtitle.length}/30<input value={subtitle} maxLength={30} onChange={(e)=>setSubtitle(e.target.value)} className={input} placeholder="Opcional" /></label><label className="text-sm font-bold">Mensaje · {body.length}/240<textarea value={body} maxLength={240} onChange={(e)=>setBody(e.target.value)} className={input+" min-h-28"} placeholder="Escribe tu mensaje…" /></label><div><p className="text-sm font-bold">Imagen opcional</p><input type="file" ref={fileRef} accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e)=>{ const file=e.target.files?.[0]; if(file) void uploadImage(file); }} /><div className="mt-2 flex flex-wrap gap-2"><button type="button" className={secondary} disabled={uploading} onClick={()=>fileRef.current?.click()}><UploadCloud size={18}/>{uploading?"Cargando…":imageUrl?"Cambiar imagen":"Seleccionar imagen"}</button>{imageUrl && <button type="button" className={secondary} onClick={()=>setImageUrl("")}><X size={16}/>Quitar</button>}</div></div>
+      <label className="text-sm font-bold">Al tocar, abrir<select className={input} value={actionType} onChange={(e)=>{ const type=e.target.value as PushActionType; setActionType(type); if(audience) setActionValue(type==="SECTION"?sectionsFor(audience)[0].value:type==="APP"?defaultPushPath(audience):""); }}><option value="APP">Aplicación</option><option value="SECTION">Sección</option><option value="WEB">Web</option><option value="NONE">Nada</option></select></label>
+      {actionType==="SECTION" && audience && <label className="text-sm font-bold">Sección<select className={input} value={actionValue} onChange={(e)=>setActionValue(e.target.value)}>{sectionsFor(audience).map(({value,label})=><option key={value} value={value}>{label}</option>)}</select></label>}{actionType==="WEB" && <label className="text-sm font-bold">Dirección web<input className={input} value={actionValue} onChange={(e)=>setActionValue(e.target.value)} placeholder="https://…" /></label>}</>}
+      {step===3 && <div className="rounded-xl bg-neutral-50 p-4 text-sm"><h3 className="mb-2 font-bold">Revisa antes de enviar</h3><p>Comprueba la vista previa y, si lo deseas, usa el control del dispositivo para verificar cómo llega el contenido de esta campaña. La prueba abre el centro Push, no el destino comercial, y no envía a la audiencia.</p></div>}
+      {step===4 && <div className="rounded-xl border border-amber-300 bg-amber-50 p-4"><h3 className="font-black">Confirmación de envío real</h3><p className="mt-2 text-sm"><b>{audienceLabel(audience)}</b> · {count} suscripciones estimadas.</p><p className="mt-2 break-words text-sm">{title} — {body}</p><p className="mt-2 text-sm">Destino: {audience ? normalizePushAction({ audience, actionType, actionValue }) || "Sin destino" : "—"}</p><p className="mt-2 text-sm">No se puede retirar una notificación ya enviada.</p>{confirmedCount!==count && <p className="mt-2 font-bold text-red-700">La audiencia cambió. Regresa al paso anterior y confirma de nuevo.</p>}</div>}
+      <div className="flex flex-wrap items-center justify-between gap-2"><button type="button" disabled={step===1||sending} className={secondary} onClick={()=>setStep(n=>n-1)}><ChevronLeft size={17}/>Anterior</button>{step<4?<button type="button" className={primary} disabled={loading||!data?.configured||!audience||count===0||(step===2&&(!title.trim()||!body.trim()||uploading))} onClick={advance}>Continuar <ChevronRight size={17}/></button>:<button type="button" className={primary} disabled={loading||sending||!data?.configured||confirmedCount!==count||count===0} onClick={()=>void sendCampaign()}><Send size={17}/>{sending?"Enviando…":"Confirmar y enviar"}</button>}</div></fieldset></section><aside className="space-y-3">{preview}{step>=3 && <StaffPushDeviceControl onChanged={load} preview={{title,subtitle,body,imageUrl}}/>}</aside></div>}
+    {tab==="audiences" && <section className={card}><h2 className="text-xl font-black">Suscripciones registradas</h2><p className="mt-1 text-sm text-neutral-600">Una fila por suscripción Web Push. No son instalaciones confirmadas ni clientes únicos.</p><div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5"><label className="text-xs font-bold">Audiencia<select className={input} value={deviceAudience} onChange={(e)=>{setDeviceAudience(e.target.value);setPage(1);}}><option value="ALL">Todas</option>{audienceOptions.map(({id,label})=><option key={id} value={id}>{label}</option>)}</select></label><label className="text-xs font-bold">Nombre o teléfono<input className={input} value={q} onChange={(e)=>{setQ(e.target.value);setPage(1);}} placeholder="Buscar…"/></label><label className="text-xs font-bold">Plataforma<select className={input} value={platform} onChange={(e)=>{setPlatform(e.target.value);setPage(1);}}>{["","Android","iPhone","iPad","Windows","Macintosh"].map(v=><option key={v} value={v}>{v||"Todas"}</option>)}</select></label><label className="text-xs font-bold">Navegador (agente)<input className={input} value={browser} onChange={(e)=>{setBrowser(e.target.value);setPage(1);}} placeholder="Chrome, Safari…"/></label><label className="text-xs font-bold">Por página<select className={input} value={size} onChange={(e)=>{setSize(Number(e.target.value));setPage(1);}}>{[10,25,50].map(v=><option key={v}>{v}</option>)}</select></label></div>
+      <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[690px] text-left text-sm"><thead className="bg-neutral-100 text-xs text-neutral-600"><tr>{["Identidad","Audiencia / roles","Dispositivo","Registro","Último aceptado"].map(label=><th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead><tbody>{data?.devices.map(d=><tr key={d.id} className="border-b border-neutral-100"><td className="p-3"><b>{d.customerOptIn?(d.customer?.name||"Cliente sin vincular"):(d.user?.name||"Colaborador")}</b>{d.customerOptIn&&d.customer?.phone&&<p className="text-xs text-neutral-500">{d.customer.phone}</p>}{d.staffOptIn&&d.user?.active&&d.customerOptIn&&<p className="text-xs text-neutral-500">{d.user.name}</p>}</td><td className="p-3">{d.customerOptIn?(d.customer?"Cliente vinculado":"Cliente sin vincular"):""}{d.staffOptIn&&d.user?.active&&<p className="text-xs">{d.user.roles.join(", ")}</p>}</td><td className="p-3">{deviceLabel(d.userAgent)}</td><td className="p-3">{moneylessDate(d.createdAt)}</td><td className="p-3">{d.lastSuccessAt?moneylessDate(d.lastSuccessAt):"Sin confirmar"}</td></tr>)}</tbody></table>{!loading&&!data?.devices.length&&<p className="py-8 text-center text-sm text-neutral-500">No se encontraron suscripciones.</p>}</div><Pager page={page} total={data?.deviceCount??0} size={size} onChange={setPage}/></section>}
+    {tab==="history" && <section className={card}><h2 className="text-xl font-black">Historial de campañas</h2><div className="my-4 grid gap-3 sm:grid-cols-2"><label className="text-sm font-bold">Audiencia<select className={input} value={historyAudience} onChange={(e)=>{setHistoryAudience(e.target.value);setHistoryPage(1);}}><option value="ALL">Todas</option>{audienceOptions.map(({id,label})=><option key={id} value={id}>{label}</option>)}</select></label><label className="text-sm font-bold">Periodo<select className={input} value={period} onChange={(e)=>{setPeriod(e.target.value);setHistoryPage(1);}}><option value="ALL">Todo el historial</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option></select></label></div><CampaignTable rows={data?.history??[]} onDetail={setDetail}/><Pager page={historyPage} total={data?.historyCount??0} size={10} onChange={setHistoryPage}/><p className="mt-3 text-xs text-neutral-500">Aperturas registradas por suscripción, no personas. Los errores son resultados de envío, no confirmaciones de lectura.</p></section>}
+    {detail && <section className={card} aria-label="Detalle de campaña"><div className="flex flex-wrap justify-between gap-3"><h2 className="text-xl font-black">{detail.title}</h2><button type="button" className={secondary} onClick={()=>setDetail(null)}><X size={17}/>Cerrar detalle</button></div><p className="mt-2"><Status campaign={detail}/></p><p className="mt-2 break-words text-sm">{[detail.subtitle,detail.body].filter(Boolean).join(" · ")}</p><p className="mt-2 break-words text-sm text-neutral-600">{audienceLabel(detail.audience)} · {detail.createdByName} · {moneylessDate(detail.sentAt||detail.createdAt)}</p><p className="mt-2 break-words text-sm">Destino: {detail.actionValue||"Sin destino"}</p><p className="mt-2 text-sm">Objetivo {detail.webTargetCount} · Aceptados {detail.webDeliveredCount} · Fallos {detail.failedCount} · Aperturas {detail.openedCount}</p><p className="mt-2 text-xs text-neutral-500">El historial anterior no contiene desglose individual de causas de fallo.</p></section>}
+  </div>;
 }

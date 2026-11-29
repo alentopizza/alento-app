@@ -6,6 +6,7 @@ import {
   disableWebPush,
   enableWebPush,
   loadWebPushState,
+  getWebPushRegistration,
   type WebPushCapability,
 } from "@/lib/webPushClient";
 
@@ -28,8 +29,10 @@ function roleLabel(role: string) {
 
 export default function StaffPushDeviceControl({
   onChanged,
+  preview,
 }: {
   onChanged?: () => void;
+  preview?: { title: string; subtitle: string; body: string; imageUrl: string };
 }) {
   const [state, setState] =
     useState<WebPushCapability>("loading");
@@ -113,10 +116,13 @@ export default function StaffPushDeviceControl({
     setMessage("");
 
     try {
+      const registration = await getWebPushRegistration();
+      const subscription = await registration.pushManager.getSubscription();
+      if (!subscription) throw new Error("Activa las notificaciones de este dispositivo primero.");
       const response = await fetch(ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "test" }),
+        body: JSON.stringify({ action: "test-device", endpoint: subscription.endpoint, ...(preview ? { preview } : {}) }),
       });
       const body = await response.json();
 
@@ -134,7 +140,7 @@ export default function StaffPushDeviceControl({
         delivered > 0
           ? `Prueba enviada: ${delivered} de ${targeted} suscripción(es) aceptadas.`
           : targeted === 0
-            ? "Este usuario no tiene suscripciones Push registradas."
+            ? "Este dispositivo no está registrado para tu usuario."
             : `La prueba no fue aceptada por el servicio Push${failed ? ` · ${failed} fallo(s)` : ""}.`,
       );
 
@@ -196,7 +202,7 @@ export default function StaffPushDeviceControl({
               {state === "loading"
                 ? "Comprobando Push..."
                 : active
-                  ? "PWA registrada"
+                  ? "Push registrado"
                   : state === "denied"
                     ? "Notificaciones bloqueadas"
                     : state === "unsupported"
@@ -263,7 +269,7 @@ export default function StaffPushDeviceControl({
               onClick={() => void testPush()}
               className="h-10 w-full rounded-xl bg-neutral-950 text-[10px] font-black text-white transition disabled:opacity-50"
             >
-              {busy ? "Procesando..." : "Enviar prueba Push"}
+              {busy ? "Procesando..." : preview ? "Probar campaña en este dispositivo" : "Enviar prueba a este dispositivo"}
             </button>
           )}
 
