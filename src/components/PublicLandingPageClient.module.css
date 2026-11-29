@@ -1,0 +1,141 @@
+/* Home 1 únicamente. Las imágenes y el icono siguen siendo los originales. */
+.landing {
+  --welcome-yellow: #ffcc00;
+  position: relative;
+  isolation: isolate;
+  min-height: 100svh;
+  width: 100%;
+  background: var(--brand-black);
+  color: #fff;
+}
+
+.frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  min-height: 100dvh;
+}
+
+.art {
+  position: absolute;
+  inset: 0;
+  z-index: -10;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  pointer-events: none;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 24%, rgba(0,0,0,.1) 39%, rgba(0,0,0,.68) 63%, #090909 92%);
+}
+
+.welcome {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.5dvh, 14px);
+  width: 100%;
+  max-width: 620px;
+  margin: auto auto 0;
+  padding: 16px clamp(16px, 5vw, 32px) calc(16px + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.logo {
+  display: block;
+  width: clamp(48px, 8dvh, 76px);
+  height: clamp(48px, 8dvh, 76px);
+  object-fit: contain;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(26px, 6vw, 44px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -.04em;
+  color: #fff;
+}
+
+.title span, .signIn strong { color: var(--welcome-yellow); }
+
+.description {
+  margin: 0;
+  max-width: 460px;
+  font-size: clamp(14px, 2.4vw, 17px);
+  line-height: 1.45;
+  color: #fff;
+}
+
+.primary, .signIn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 520px;
+  border-radius: 999px;
+  text-decoration: none;
+  transition: background-color .18s, transform .18s;
+}
+
+.primary {
+  gap: 12px;
+  min-height: 52px;
+  border: 3px solid var(--brand-red);
+  padding: 9px 18px;
+  background: var(--welcome-yellow);
+  color: #171717;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.primary:hover { background: #ffdf45; }
+.primary:active, .signIn:active { transform: scale(.98); }
+
+.signIn {
+  gap: 4px 7px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #fff;
+  background: #090909d9;
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+.signIn strong {
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.primary:focus-visible, .signIn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+@media (max-height: 660px) {
+  .welcome { gap: 8px; padding-top: 10px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  .logo { width: 48px; height: 48px; }
+  .title { font-size: clamp(24px, 5.8vw, 34px); }
+  .description { font-size: 14px; }
+  .primary { min-height: 48px; }
+}
+
+@media (min-width: 900px) and (min-height: 661px) {
+  .welcome { padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary, .signIn { transition: none; }
+}

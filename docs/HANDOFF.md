@@ -628,7 +628,7 @@ Estado funcional auditado al 2026-10-24.
 ### Home pública
 
 - `/` es la Home principal aprobada.
-- Bienvenida de Home 1 con tema negro, logo oficial, eslogan, botón Pide ahora hacia `/menu` y acceso Inicia sesión hacia `/cuenta` (login real para invitados).
+- Bienvenida de Home 1 con tema negro, icono original, eslogan, botón amarillo con borde rojo Pide ahora hacia `/menu` y acceso secundario Inicia sesión hacia `/cuenta` (login real para invitados). Diseño compacto responsive con safe-area inferior y scroll si el espacio no alcanza; ver `docs/HOME_VARIANTS.md`.
 - Imagen móvil administrable `1080 × 2160 px`.
 - Imagen de escritorio administrable `1920 × 1080 px`.
 - Configuración en `AppSetting(public.home)`.

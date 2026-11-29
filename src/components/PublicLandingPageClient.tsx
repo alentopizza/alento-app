@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { SEO_ICON } from "@/lib/seo";
+import styles from "./PublicLandingPageClient.module.css";
 
 const FALLBACK_INTRO_IMAGE =
   "https://storage.googleapis.com/glide-prod.appspot.com/uploads-v2/ka91FhewP8WCQ2jD9VzF/pub/CpQ55KIWphJs8CeomkY3.png";
@@ -108,15 +109,15 @@ export default function PublicLandingPageClient() {
     FALLBACK_INTRO_IMAGE;
 
   return (
-    <main className="relative isolate min-h-[100dvh] w-full bg-black text-white">
-      <div className="relative flex min-h-[100dvh] flex-col">
+    <main className={styles.landing}>
+      <div className={styles.frame}>
         {homeLoaded ? (
           <picture>
             <source media="(min-width: 900px)" srcSet={desktopImage} />
             <img
               src={mobileImage}
               alt="Alentó Pizza"
-              className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover object-center"
+              className={styles.art}
               draggable={false}
             />
           </picture>
@@ -124,7 +125,7 @@ export default function PublicLandingPageClient() {
           <div className="absolute inset-0 -z-10 bg-black" aria-hidden="true" />
         )}
 
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-[1] bg-[linear-gradient(180deg,transparent_24%,rgba(0,0,0,.12)_42%,rgba(0,0,0,.86)_76%,#090909_100%)]" />
+        <div aria-hidden="true" className={styles.shade} />
 
         {storeStatusLoaded && storeStatus && !storeStatus.open && (
           <div className="relative z-10 px-4 pt-[max(16px,env(safe-area-inset-top))] sm:px-6">
@@ -300,25 +301,22 @@ export default function PublicLandingPageClient() {
           </div>
         )}
 
-        <section aria-labelledby="landing-welcome-title" className="relative mx-auto mt-auto flex w-full max-w-[620px] flex-col items-center gap-3 px-6 pb-[max(24px,env(safe-area-inset-bottom))] pt-[max(32px,18dvh)] text-center sm:gap-4 sm:px-8 sm:pb-[max(32px,env(safe-area-inset-bottom))]">
-          {/* Logo oficial, sin modificar su archivo ni proporciones. */}
+        <section aria-labelledby="landing-welcome-title" className={styles.welcome}>
+          {/* Se conserva el icono original; el mockup no es un recurso de marca. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={SEO_ICON} alt="Alentó Pizza" className="h-[64px] w-[64px] object-contain sm:h-[76px] sm:w-[76px]" />
-          <h1 id="landing-welcome-title" className="text-[clamp(28px,6vw,44px)] font-extrabold leading-[1.08] tracking-[-0.04em] text-white">
-            Sabor que te <span className="text-[#ffd34e]">hace volver.</span>
+          <img src={SEO_ICON} alt="Alentó Pizza" className={styles.logo} />
+          <h1 id="landing-welcome-title" className={styles.title}>
+            Sabor que te <span>hace volver.</span>
           </h1>
-          <p className="max-w-[460px] text-[15px] leading-relaxed text-white/90 sm:text-[17px]">
+          <p className={styles.description}>
             Comparte momentos especiales alrededor de una pizza recién horneada.
           </p>
-          <Link href="/menu" className="mt-1 flex min-h-[54px] w-full max-w-[520px] items-center justify-center gap-3 rounded-full bg-[#ffd34e] px-6 py-3 text-[17px] font-extrabold text-[#171717] shadow-[0_10px_32px_rgba(0,0,0,.30)] transition hover:bg-[#ffe17b] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white active:scale-[.98] motion-reduce:transition-none">
+          <Link href="/menu" className={styles.primary}>
             Pide ahora <ArrowRight size={22} aria-hidden="true" />
           </Link>
-          <p className="text-[14px] leading-relaxed text-white/90 sm:text-[15px]">
-            ¿Ya tienes cuenta?{" "}
-            <Link href="/cuenta" prefetch={false} className="inline-block py-2 font-bold text-[#ffd34e] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
-              Inicia sesión
-            </Link>
-          </p>
+          <Link href="/cuenta" prefetch={false} className={styles.signIn}>
+            <span>¿Ya tienes cuenta?</span> <strong>Inicia sesión</strong>
+          </Link>
         </section>
       </div>
     </main>
