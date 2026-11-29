@@ -1,7 +1,9 @@
 # Guía maestra de migración y reconstrucción de Alentó Pizza
 
-Estado: **PLAN DE MIGRACIÓN PREPARADO — aún no ejecutado en una VPS nueva**.
-Última revisión: 2026-11-17.
+Estado: **Nueva VPS en operación desde 2026-11-29; validaciones finales de continuidad pendientes**.
+Última revisión: 2026-11-29.
+
+El registro de ejecución de la sección 15 es la fuente de verdad de esta migración. Las fases siguientes son un procedimiento reutilizable, no una orden de volver a migrar.
 Repositorio de aplicación actual: `alentopizza/alento-app`, rama `main`.
 
 > Objetivo: trasladar la infraestructura existente a otra VPS conservando el comportamiento, datos, dominios, integraciones y configuración actuales. No es una instalación de negocio nuevo ni una reconstrucción de WhatsApp/Make desde cero.
@@ -10,7 +12,7 @@ Repositorio de aplicación actual: `alentopizza/alento-app`, rama `main`.
 
 1. Se cambia la VPS; se conservan las URL públicas y los nombres de dominio actuales.
 2. Alentó App, PostgreSQL y Alentó Notifier se reconstruyen desde este monorepo y se despliegan en EasyPanel.
-3. Chatwoot pertenece a otro proyecto/servicio que comparte la VPS. Se migra como una instancia existente, conservando su URL, cuenta, inbox, datos, configuración, archivos y conexión WhatsApp. No se crea una instancia Chatwoot nueva ni se vuelve a configurar Meta/WhatsApp.
+3. Chatwoot permanece en su infraestructura existente. Solo si una futura migración también incluye Chatwoot, se traslada como instancia existente conservando su URL, cuenta, inbox, datos, configuración, archivos y conexión WhatsApp. No se crea una instancia Chatwoot nueva ni se vuelve a configurar Meta/WhatsApp.
 4. Se conserva el mismo escenario de Make. No se crea otro escenario: el webhook existente debe seguir siendo válido siempre que el nuevo servicio envíe el mismo contrato de datos.
 5. Se conservan las plantillas WhatsApp ya configuradas en Chatwoot.
 6. Se conserva Google Drive como destino remoto de backups, reconectando el proveedor en la VPS nueva si las credenciales del proveedor no se pueden trasladar directamente.
@@ -29,8 +31,8 @@ Repositorio de aplicación actual: `alentopizza/alento-app`, rama `main`.
 ### Servicio compartido Chatwoot
 
 - Mantener el hostname público actual: `https://chat.operadoranordecolombia.com`.
-- Migrar la instancia que ya existe desde su proyecto actual; no instalar una instancia paralela como reemplazo.
-- Identificar y trasladar todos sus servicios dependientes, bases de datos, Redis si aplica, volúmenes/archivos, variables y configuración de dominio/SMTP/almacenamiento que realmente use.
+- Para la migración de noviembre de 2026, conservar la instancia externa sin cambios. Solo migrarla si se amplía expresamente el alcance; no instalar una instancia paralela.
+- Si se autoriza migrar Chatwoot, identificar y trasladar todos sus servicios dependientes, bases de datos, Redis si aplica, volúmenes/archivos, variables y configuración de dominio/SMTP/almacenamiento que realmente use.
 - Mantener Account ID `1` e Inbox WhatsApp ID `13`, sujeto a verificación después de restaurar la instancia.
 - Mantener el API access token actual si continúa válido; si la migración obliga a regenerarlo, actualizarlo coordinadamente en EasyPanel de `alento-notifier` y probar.
 
@@ -53,7 +55,7 @@ La composición exacta de Chatwoot (servicios, versiones, Redis, almacenamiento,
 ## 4. Fase 0 — Inventario y preparación (antes de tocar la VPS nueva)
 
 ### 0.1 Repositorio
-- Confirmar acceso al repo privado y rama `main`.
+- Confirmar acceso al repositorio oficial `alentopizza/alento-app`, rama `main`. Su visibilidad era pública al revisar GitHub; no versionar secretos.
 - Clonar con historial completo; no copiar solo un ZIP si se necesita conservar historial.
 - Confirmar que están versionados `package-lock.json`, `prisma/schema.prisma`, `prisma/migrations/`, `services/notifier/`, `.env.example`, workflows y documentación.
 - Revisar el último workflow de GitHub Actions y exigir estado verde antes del despliegue.
@@ -86,7 +88,7 @@ Crear un inventario privado fuera de GitHub con el nombre de cada variable, su s
 
 ## 5. Fase 1 — Crear el nuevo repositorio GitHub
 
-Esta fase ocurre antes de conectar EasyPanel a la nueva fuente.
+Fase opcional, solo si se aprueba cambiar de repositorio. En noviembre de 2026 se conservó el repositorio oficial y `main`; no se creó un mirror ni se requiere hacerlo.
 
 1. Crear un repositorio privado nuevo en la organización/cuenta GitHub destino.
 2. Confirmar nombre, propietario y permisos de acceso del equipo.
@@ -127,7 +129,7 @@ Configuración conocida:
 - Puerto: 5432.
 - Backup horario: cron `15 * * * *`, retención 48, ruta `alento/production/postgres/hourly`.
 - Backup diario: cron `30 8 * * *` en servidor UTC (aprox. 03:30 Bogotá), retención 30, ruta `alento/production/postgres/daily`.
-- Proveedor registrado: `Alentó Pizza Backups` — Google Drive.
+- Proveedor actual: `Alento Pizza Gmail` — Google Drive (el nombre anterior era `Alentó Pizza Backups`).
 
 Pasos:
 1. Crear PostgreSQL compatible con la versión real del origen. La versión productiva debe confirmarse en EasyPanel antes de crear el destino.
@@ -166,7 +168,7 @@ Usar `.env.example` y `docs/INSTALLATION_AND_RECOVERY.md` como inventario técni
 - cualquier variable adicional presente en el `.env.example` vigente.
 
 Procedimiento:
-1. Conectar repo privado y rama `main`.
+1. Conectar el repositorio oficial y rama `main`.
 2. Configurar Node 22 y comandos según el servicio productivo vigente.
 3. Configurar variables con secretos originales y la nueva URL privada de PostgreSQL.
 4. Confirmar que el hostname DB es el que EasyPanel asignó, no copiarlo a ciegas.
@@ -218,7 +220,7 @@ El notifier no tiene DB propia ni requiere volumen persistente según el código
 
 ## 10. Fase 6 — Migrar Chatwoot existente
 
-Chatwoot es un servicio de otro proyecto que comparte la VPS. Debe trasladarse como instancia existente, no recrearse desde cero.
+Fase opcional, no ejecutada en noviembre de 2026: Chatwoot continúa externo, sin cambios. Si se autoriza su traslado en el futuro, debe trasladarse como instancia existente, no recrearse desde cero.
 
 1. Inventariar primero su EasyPanel actual: servicio web, workers, DB, Redis, volúmenes, storage, versiones, comandos y todas las variables.
 2. Tomar backup consistente de su PostgreSQL y respaldar Redis/estado auxiliar si la versión y configuración lo requieren.
@@ -285,12 +287,12 @@ No marcar una fase como verificada solo porque el contenedor esté iniciado.
 2. Comunicar congelamiento operativo.
 3. Poner la app anterior en mantenimiento o detener temporalmente escrituras.
 4. Detener los schedulers/consumidores que puedan procesar trabajos duplicados.
-5. Generar backup final de PostgreSQL Alentó y Chatwoot; respaldar cambios de archivos desde el último backup.
+5. Generar backup final de PostgreSQL Alentó; si Chatwoot forma parte del alcance, respaldar también sus datos y archivos.
 6. Restaurar/replicar los últimos datos en la nueva VPS.
 7. Confirmar que no hay escrituras en la instancia antigua.
-8. Cambiar DNS de `alentopizza.com` y `chat.operadoranordecolombia.com` a la nueva VPS, conservando los mismos hostnames.
+8. Cambiar DNS de `alentopizza.com` y `www.alentopizza.com`; si se conserva un dominio público del notifier trasladado, actualizarlo también. No cambiar DNS de Chatwoot externo.
 9. Emitir/validar SSL en EasyPanel.
-10. Activar app, notifier y Chatwoot en la nueva VPS.
+10. Activar app y notifier en la nueva VPS; mantener Chatwoot externo operativo sin cambios si no se trasladó.
 11. Verificar health, pedidos, pagos, notificaciones y WhatsApp.
 12. Mantener la VPS antigua apagada para escrituras pero disponible para rollback durante el periodo acordado.
 
@@ -314,20 +316,29 @@ Si falla una prueba crítica:
 
 ## 15. Registro de ejecución
 
-Mantener este checklist actualizado. El estado inicial de todas las fases es **PENDIENTE** hasta que exista evidencia.
+Registro al 2026-11-29 (evidencia: capturas, registros SSH/EasyPanel y pruebas reportadas por el responsable; no acceso directo de la IA a producción).
 
-| Fase | Estado inicial | Evidencia requerida |
+| Fase | Estado | Evidencia / pendiente |
 |---|---|---|
-| 0. Inventario | PENDIENTE | Inventario sin secretos, export de configuración y accesos comprobados |
-| 1. VPS/EasyPanel | PENDIENTE | VPS creada, seguridad y proyecto listos |
-| 2. PostgreSQL Alentó | PENDIENTE | Restore temporal y final verificados |
-| 3. Alentó App | PENDIENTE | Build, migraciones, health y pruebas |
-| 4. Notifier | PENDIENTE | Health, evento real y polling |
-| 5. Chatwoot | PENDIENTE | DB/archivos restaurados, cuenta/inbox/WhatsApp validados |
-| 6. Make/integraciones | PENDIENTE | Payload equivalente y webhook existente validado |
-| 7. QA integral | PENDIENTE | Checklist funcional firmado |
-| 8. Corte DNS | PENDIENTE | DNS/SSL y smoke tests correctos |
-| 9. Cierre | PENDIENTE | Backup nuevo, restore test y documentación final |
+| 0. Inventario | Parcial | Configuración copiada; inventario privado y reconciliación de datos finales por confirmar |
+| 1. Repositorio | Conservado | `alentopizza/alento-app`, `main`; no se creó repositorio nuevo |
+| 2. VPS/EasyPanel | Operativa | Proyecto `app_alento`, tres servicios activos; Traefik 3.7.13 observado |
+| 3. PostgreSQL Alentó | Restore exitoso | PostgreSQL 18; backup remoto de 2026-11-29 04:35 UTC (17,6 MB), restore 15 s; lectura funcional reportada; verificación Prisma formal pendiente |
+| 4. Alentó App | Operativa | Acceso administrativo, configuración y salud del sistema; commit funcional de referencia `9a718ac` con CI verde |
+| 5. Notifier | Validado | Health privado HTTP 200 y WhatsApp real confirmado; polling habilitado, ejecución específica posterior al corte por verificar |
+| 6. Chatwoot | Fuera del traslado | Instancia externa conservada; WhatsApp confirmado |
+| 7. Make/integraciones | Parcial | Google Maps/Routes y Push confirmados; OTP y sincronización Make requieren prueba específica |
+| 8. QA integral | Parcial | Pruebas funcionales anteriores y cero errores activos en Salud del sistema; no equivale a QA exhaustiva |
+| 9. Corte DNS | Dominio principal validado | HTTPS de alentopizza.com reconocido por Chrome; www y SSL público opcional del notifier por verificar; confirmar ausencia de escrituras y polling antiguos |
+| 10. Cierre | Parcial | Backups horario y diario manuales exitosos (21 s cada uno); validar objetos remotos, cron automático, restore independiente y retiro autorizado del origen |
+
+Incidentes y resolución:
+- Google Maps: se autorizó el dominio temporal en la clave de navegador; rutas y tarifas probadas.
+- SSL: ACME inicialmente resolvía la IP anterior; revisar DNS autoritativo/recursivo, HTTP-01 y el resolutor exacto `letsencrypt` si Traefik informa que no existe. No borrar almacenamiento ACME ni reiniciar toda la VPS como primer paso.
+- Notifier: usar URL privada `http://app_alento_alento-notifier:3000/events`; no depender del DNS público. El endpoint `GET /health` es la prueba correcta; la raíz devuelve 404.
+- Google Drive: un intento falló con OAuth 401; el responsable corrigió el proveedor y los dos respaldos manuales posteriores resultaron exitosos. El método exacto de reautorización no fue informado.
+
+No declarar el cierre integral ni retirar la VPS anterior hasta confirmar los pendientes. Ver `docs/BACKUPS_AND_RECOVERY.md` y `docs/INSTALLATION_AND_RECOVERY.md`.
 
 ## 16. Orden de lectura para ejecutar la migración
 
@@ -357,4 +368,4 @@ La migración solo se considera completada cuando:
 - no existen escrituras divididas entre VPS;
 - la documentación registra lo realmente ejecutado.
 
-**Importante:** este manual prepara el orden y las verificaciones; no significa que la nueva VPS ya esté instalada ni que los datos/secretos externos hayan sido exportados. La migración comienza cuando el usuario indique la nueva VPS y autorice iniciar la Fase 0.
+**Importante:** la instalación de noviembre de 2026 está operativa según el responsable; el cierre de continuidad sigue sujeto a las verificaciones de la sección 15. Para futuras migraciones, iniciar una nueva ejecución solo con autorización explícita.

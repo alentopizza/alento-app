@@ -1,4 +1,4 @@
-# Borrador del POS y visor web
+# Borrador persistente del POS
 
 Última actualización: 2026-11-14.
 
@@ -22,10 +22,6 @@ Al confirmar la creación del pedido, el POS limpia el borrador y reinicia el fo
 
 La persistencia es local al navegador/perfil donde se usa la PWA. No es un borrador compartido entre diferentes equipos o perfiles. Los datos de pedido siguen sin ser un pedido real hasta que el usuario confirma el checkout; la autoridad de precios y validaciones continúa siendo el servidor.
 
-## Visor web en la PWA
+## Historial del visor web
 
-El POS incorpora una tercera columna web mediante un iframe del navegador. Incluye Chatwoot, WhatsApp Web, dirección HTTPS personalizada, recarga, ampliar/reducir y ocultar/mostrar. La última dirección se recuerda en localStorage.
-
-WhatsApp Web bloquea su incrustación en sitios externos, por lo que se ofrece abrirlo en una pestaña nueva. Chatwoot se puede mostrar dentro del iframe si su servidor permite el origen de Alentó en su política CSP/X-Frame-Options. La PWA no puede anular esas restricciones ni compartir la sesión/cookies de otros dominios.
-
-La integración es web/PWA; no requiere ni utiliza Electron o un instalador de Windows. El visor no cambia la lógica de pedidos, checkout ni base de datos.
+El visor integrado se retiró mediante PR #20 el 2026-11-14. El borrador persistente sigue vigente. El documento `docs/POS_WEB_VIEWER.md` conserva el diseño histórico, no instrucciones actuales.

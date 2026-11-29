@@ -143,3 +143,7 @@ Antes de preparar una versión reutilizable, fork, paquete comercial o instalaci
 3. conservar solamente contratos/adaptadores genéricos cuando sea necesario;
 4. revisar que no queden fórmulas, imágenes, nombres de plantilla, dominios, secretos o configuraciones exclusivas de Alentó;
 5. verificar que POS → Pedidos → Cocina → Pago/Caja → Reparto funcione sin estas extensiones.
+
+## Continuidad de integraciones — 2026-11-29
+
+Se trasladaron app, DB y notifier; Chatwoot, Meta/WhatsApp y Make conservaron su infraestructura/configuración. La app usa `NOTIFIER_WEBHOOK_URL=http://app_alento_alento-notifier:3000/events` con secreto compartido. El dominio público del notifier no es requisito de ese flujo; no retirarlo sin inventario de consumidores. WhatsApp real confirmado por responsable. OTP y sincronización Make pendientes de prueba específica. No duplicar schedulers ni cambiar tokens válidos por rutina. Ver `services/notifier/README.md`.

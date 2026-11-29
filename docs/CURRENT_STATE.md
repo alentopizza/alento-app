@@ -1,6 +1,8 @@
 # Estado actual del proyecto
 
-Última actualización: 2026-10-27.
+Producción desde 2026-11-29: nueva VPS, mismo repositorio oficial `alentopizza/alento-app` y rama `main`. EasyPanel `app_alento`, PostgreSQL 18, app y notifier en red privada. Chatwoot y Make permanecen externos. Ver `docs/MASTER_MIGRATION_GUIDE.md` (registro de ejecución), `docs/INSTALLATION_AND_RECOVERY.md` y `docs/BACKUPS_AND_RECOVERY.md`. WhatsApp y Push reales confirmados por el responsable; backups horario y diario manuales exitosos. Pendientes: verificar ejecuciones automáticas, restore aislado, Make, y ausencia de escrituras/polling del origen.
+
+Última actualización: 2026-11-29.
 
 Este documento resume el comportamiento vigente de Alentó App y es una de las primeras referencias que debe leer una persona o IA al retomar el proyecto.
 
@@ -23,7 +25,7 @@ Cambios ya vigentes que prevalecen sobre referencias históricas posteriores de 
 - la navegación pública inferior responde visualmente desde el toque, usa prefetch/estados de carga y el carrito difiere la carga de mapa/checkout pesado hasta que el cliente continúa;
 - `/masa`, notificaciones Meta/notifier y Chatwoot son extensiones exclusivas de Alentó, documentadas en `docs/ALENTO_EXCLUSIVE_MODULES.md`.
 
-Pendientes de producción más importantes: backups/restauración, refund, hardening futuro de sesiones y decisión de alcance del canje Club. Baseline Prisma, CI y pruebas críticas ya están implementados.
+Pendientes de producción más importantes: verificar continuidad de backups tras migración (manuales exitosos), validación final de refund, pruebas Make, y decisión de alcance del canje Club. Baseline Prisma, CI y pruebas críticas ya están implementados.
 
 ## Módulos cerrados
 

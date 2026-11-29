@@ -1,5 +1,7 @@
 # Visor web integrado en el Punto de venta
 
+> **Documento histórico — función retirada por PR #20 el 2026-11-14.** No describe el POS vigente; conservar únicamente como referencia. No reintroducir el visor sin propuesta y aprobación.
+
 ## Objetivo visual
 
 En la PWA, el POS se organiza en tres columnas: catálogo a la izquierda, creación del pedido en el centro y visor web a la derecha. El visor forma parte del layout; no es un modal superpuesto.

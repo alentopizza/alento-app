@@ -311,3 +311,7 @@ La tabla histórica `CustomerAppInstallation` puede permanecer temporalmente en 
 También puede existir temporalmente `CustomerPushSubscription` por compatibilidad de base de datos. El flujo activo escribe en `DriverPushSubscription` y migra registros históricos cuando corresponde.
 
 No crear código nuevo contra modelos históricos.
+
+## Validación tras migración — 2026-11-29
+
+Se conservó el dominio oficial y la configuración VAPID. El responsable confirmó notificaciones Push efectivas en la nueva instalación. No regenerar claves por rutina: preservar las suscripciones existentes exige conservar origen y claves compatibles. Esta prueba no acredita todos los tipos de Push ni todas las suscripciones históricas. No enviar pruebas a clientes reales sin autorización.

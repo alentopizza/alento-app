@@ -36,11 +36,11 @@ La lógica de aplicación utiliza una sola dirección operativa por cliente. Los
 
 El producto **Arma Tu Pizza** introduce el valor `PIZZA_CUSTOM` en el enum Prisma `ProductType`.
 
-El cambio es aditivo: no elimina ni renombra valores existentes. En el primer redeploy que incluya esta función, el `prisma db push` del arranque debe incorporar el nuevo valor antes de iniciar Next.js.
+Nota histórica: el cambio aditivo se desplegó en la etapa previa a Prisma Migrate. El arranque vigente usa `prisma migrate deploy`; no usar `db push` para incorporar enums.
 
 Después del deploy validar:
 
-1. que los logs de `prisma db push` terminen correctamente;
+1. que los logs de migración del despliegue correspondiente terminen correctamente;
 2. abrir `/interno/menu`;
 3. editar **Arma Tu Pizza**;
 4. cambiar su tipo de **Pizza de sabor** a **Arma Tu Pizza**;
@@ -165,11 +165,11 @@ Revisar el comando `npm run start` y los logs de conexión a PostgreSQL.
 
 ### Prisma muestra P3005
 
-Significa que se intentó aplicar migraciones a una base no vacía sin baseline. Restaurar el arranque normal y usar `prisma db push` según el flujo actual.
+Indica que se intentó aplicar migraciones a una base no vacía sin historial de baseline compatible. Detener el despliegue, respaldar, inspeccionar `_prisma_migrations` y comparar el schema con la baseline. Solo resolver/marcar baseline como aplicada si se ha comprobado equivalencia exacta y existe autorización; no usar `db push` ni `migrate reset` en producción.
 
 ### La UI de Configuración falla con tabla inexistente
 
-Revisar primero los logs del `prisma db push` que ejecuta `npm run start`. Solo usar una sincronización manual como diagnóstico controlado después de revisar el impacto del schema.
+Revisar primero los logs de `prisma migrate deploy` que ejecuta `npm run start` y el historial de migraciones. No sincronizar manualmente el schema sin diagnóstico, backup y autorización.
 
 
 ## Activación de autenticación (2026-09-20)
@@ -202,7 +202,7 @@ El webhook real debe configurarse en EasyPanel y nunca guardarse en Git.
 Para notificaciones operativas opcionales:
 
 ```text
-NOTIFIER_WEBHOOK_URL=...
+NOTIFIER_WEBHOOK_URL=http://app_alento_alento-notifier:3000/events
 NOTIFIER_SHARED_SECRET=...
 ```
 
@@ -409,3 +409,7 @@ Después del primer deploy validar:
 No se requieren variables de entorno nuevas para Observabilidad.
 
 Las integraciones existentes se detectan usando sus variables actuales; no se imprimen secretos.
+
+## Infraestructura oficial — 2026-11-29
+
+Proyecto `app_alento`, servicios `alento-app`, `alento-db` (PostgreSQL 18) y `alento-notifier`. Repo y rama oficiales sin cambios. App: raíz del repo, Nixpacks, Node 22, comandos `npm ci`, `npm run build`, `npm run start`; puerto interno 3000. Notifier: ruta `/services/notifier`, inicio `npm start`, red privada HTTP puerto 3000. TLS termina en EasyPanel/Traefik; dominio público principal `https://alentopizza.com`. Chatwoot y Make permanecen externos. CI sigue validando PostgreSQL 16 efímero; cobertura CI en 18 es una mejora a evaluar, no se modifica aquí. Mantener secretos fuera de Git y backups remotos según `docs/BACKUPS_AND_RECOVERY.md`. Ver registro de migración para pruebas realizadas y pendientes.

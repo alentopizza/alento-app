@@ -1,5 +1,9 @@
 # Arquitectura de Alentó App
 
+Producción desde 2026-11-29: nueva VPS, mismo repositorio oficial `alentopizza/alento-app` y rama `main`. EasyPanel `app_alento`, PostgreSQL 18, app y notifier en red privada. Chatwoot y Make permanecen externos. Ver `docs/MASTER_MIGRATION_GUIDE.md` (registro de ejecución), `docs/INSTALLATION_AND_RECOVERY.md` y `docs/BACKUPS_AND_RECOVERY.md`. WhatsApp y Push reales confirmados por el responsable; backups horario y diario manuales exitosos. Pendientes: verificar ejecuciones automáticas, restore aislado, Make, y ausencia de escrituras/polling del origen.
+
+Flujo productivo: navegador HTTPS → Traefik → alento-app HTTP :3000 → PostgreSQL 18 (:5432) y Notifier HTTP privado (`http://app_alento_alento-notifier:3000/events`) → Chatwoot externo → WhatsApp. Notifier consulta trabajos programados mediante el dominio oficial. EasyPanel respalda PostgreSQL en Google Drive; no hay base propia del notifier. CI usa PostgreSQL 16 efímero.
+
 Este documento describe la arquitectura actual y las decisiones que deben respetarse al continuar el desarrollo.
 
 ## Objetivo

@@ -1,6 +1,6 @@
 # Backups y restauración verificada
 
-Última actualización: **2026-10-26**.
+Última actualización: **2026-11-29**.
 
 Estado: **IMPLEMENTADO Y RESTAURACIÓN VERIFICADA — hardening #5 COMPLETADO**.
 
@@ -337,9 +337,9 @@ Producción
 → lectura real de datos
 ```
 
-## Estado operativo definitivo
+## Política operativa vigente en la nueva VPS
 
-Configuraciones remotas activas:
+Configuraciones remotas habilitadas según capturas del responsable; ambos Manual Run exitosos. Ejecución automática y restore independiente del nuevo respaldo pendientes de comprobar:
 
 ### Horaria
 
@@ -358,6 +358,22 @@ Configuraciones remotas activas:
 
 Proveedor:
 
-`Alentó Pizza Backups` — Google Drive.
+`Alento Pizza Gmail` — Google Drive (nombre de proveedor actual; el anterior era `Alentó Pizza Backups`).
 
 La copia local existente puede mantenerse como redundancia rápida, pero no sustituye el backup remoto.
+
+## Evidencia de migración — 2026-11-29
+
+- PostgreSQL 18 en `app_alento/alento-db`, DB `alento`.
+- Se restauró el respaldo remoto creado a las 04:35 UTC (28/11, 23:35 Bogotá), tamaño 17,6 MB. EasyPanel informó Restore database exitoso en 15 segundos.
+- El responsable comprobó acceso y datos/configuración desde la aplicación nueva. No se ejecutaron ni confirmaron en esta revisión `prisma migrate status` ni `db:verify-restore` contra una copia independiente de la nueva producción.
+- Proveedor reconectado/configurado como `Alento Pizza Gmail`. Los primeros intentos de subida fallaron con Google OAuth 401 Invalid Credentials. Tras ajuste del responsable, Manual Run de las políticas horaria y diaria finalizó correctamente en 21 segundos cada uno (captura de EasyPanel). No se conoce el ajuste OAuth exacto.
+- Confirmar archivos en Drive, siguiente ejecución automática de cada política, zona horaria del scheduler y restauración de prueba aislada. El éxito de Manual Run no prueba por sí solo las ejecuciones programadas.
+
+### Reglas para continuidad
+
+Mantener DB `alento` en ambas tareas; el nombre descriptivo del Manual Run solo etiqueta el historial. Cron horario tiene cinco campos: `15 * * * *`. Diario en UTC: `30 8 * * *`. No reutilizar carpetas de retención con tareas activas del servidor anterior. Conservar una copia de migración fuera de ambas políticas, por ejemplo `alento/production/postgres/migration` (recomendación, creación pendiente de confirmar).
+
+Si rclone devuelve 401, revisar/reautorizar el proveedor sin eliminar backups. La advertencia de retirada del client_id compartido de rclone en 2026 exige revisar credenciales OAuth propias compatibles con EasyPanel o un proveedor remoto alternativo; no implica por sí sola fallo de una copia. Ver https://rclone.org/drive/#making-your-own-client-id. No registrar tokens en Git. Verificar lectura/escritura/retención con una prueba controlada, sin borrar copias históricas.
+
+El RPO de una hora y RTO de dos horas son objetivos, no garantías. Revisar logs y objetos semanalmente y realizar restore aislado mensual. La restauración productiva solo se permite en recuperación/corte autorizado; nunca como prueba sobre la base activa.

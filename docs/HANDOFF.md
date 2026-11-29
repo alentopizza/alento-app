@@ -1,6 +1,8 @@
 # Handoff y continuidad del proyecto
 
-Última auditoría: **2026-10-27**
+Producción desde 2026-11-29: nueva VPS, mismo repositorio oficial `alentopizza/alento-app` y rama `main`. EasyPanel `app_alento`, PostgreSQL 18, app y notifier en red privada. Chatwoot y Make permanecen externos. Ver `docs/MASTER_MIGRATION_GUIDE.md` (registro de ejecución), `docs/INSTALLATION_AND_RECOVERY.md` y `docs/BACKUPS_AND_RECOVERY.md`. WhatsApp y Push reales confirmados por el responsable; backups horario y diario manuales exitosos. Pendientes: verificar ejecuciones automáticas, restore aislado, Make, y ausencia de escrituras/polling del origen.
+
+Última actualización: **2026-11-29**
 
 Este documento permite que una nueva persona, desarrollador o IA retome Alentó App sin depender del historial de conversaciones.
 
@@ -54,7 +56,7 @@ Estado al 2026-10-26:
 - #8 Audit Log: completado y validado en producción.
 - #9 Observabilidad: completado y validado en producción.
 - ajuste previo a #10 — pedidos programados/fecha efectiva de venta: validado en producción;
-- #10 Refund / devoluciones auditables: implementación base desplegada; revisión integral previa a pruebas detectó correcciones de consistencia agrupadas en PR #7, pendiente CI/merge/redeploy antes de validación productiva.
+- #10 Refund / devoluciones auditables: implementación base desplegada; revisión integral previa a pruebas detectó correcciones de consistencia agrupadas en PR #7, integradas en main mediante PR #7 el 2026-10-29; validación productiva final pendiente de evidencia.
 
 Si se retoma el proyecto en una nueva conversación, continuar desde el primer punto no completado del checklist.
 
@@ -585,25 +587,14 @@ La autenticación ya está implementada y activa en la instalación operativa. P
 
 1. configurar `AUTH_SESSION_SECRET`;
 2. configurar `AUTH_BOOTSTRAP_KEY`;
-3. revisar el diff de Prisma y desplegar; `npm run start` ejecuta `prisma db push` automáticamente;
+3. revisar el diff de Prisma y desplegar; `npm run start` ejecuta `prisma migrate deploy` automáticamente;
 4. crear el primer ADMIN desde `/setup/admin`;
 5. crear colaboradores desde `/usuarios`;
 6. configurar `MAKE_WHATSAPP_OTP_WEBHOOK_URL` únicamente cuando se vaya a habilitar el login OTP de clientes.
 
 ## Prisma en producción
 
-No existe baseline formal de Prisma Migrate.
-
-El despliegue actual todavía ejecuta `prisma db push` al arrancar; esto es una condición temporal de la etapa de construcción, no la meta de producción estable.
-
-Antes de cambiarla:
-
-1. backup de PostgreSQL;
-2. verificar schema real;
-3. crear baseline;
-4. separar migración y start.
-
-No usar `prisma migrate deploy` sobre la base actual hasta completar ese baseline.
+Baseline formal `20261026190500_baseline` implementada. El arranque normal ejecuta `prisma migrate deploy && next start -p 3000`. Toda evolución del schema requiere una migración versionada y validación CI; nunca usar `db push` ni `migrate reset` en producción. Ver `docs/DEPLOYMENT.md`.
 
 ## Regla obligatoria de documentación
 
@@ -625,7 +616,7 @@ Registrar:
 - endpoints;
 - datos/modelos involucrados;
 - reglas de no regresión;
-- impacto de schema y efecto del `prisma db push` automático del arranque;
+- impacto de schema y migraciones versionadas aplicadas al arranque;
 - prueba mínima después de redeploy.
 
 La documentación del repositorio tiene prioridad sobre el historial de chats.
@@ -863,4 +854,4 @@ PR #7 (`hotfix-10-refund-canceled-cash-history`) corrige:
 - verificación de `PaymentRefund` en restore;
 - documentación canónica desactualizada.
 
-No ejecutar la validación productiva final del #10 hasta mergear PR #7, obtener CI verde en `main` y hacer redeploy en EasyPanel.
+PR #7 integrado el 2026-10-29; CI verde en main. Confirmar despliegue y validación productiva final del #10, sin confundir merge con prueba funcional.

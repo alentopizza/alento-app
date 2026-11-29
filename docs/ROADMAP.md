@@ -1,5 +1,9 @@
 # Roadmap de implementación
 
+### Continuidad operativa — 2026-11-29
+
+Nueva instalación operativa; mantener `main` como fuente oficial. Prioridad inmediata: verificar automatización y restore independiente de backups, Make, ejecución real de jobs posteriores al corte, y confirmar origen sin escrituras/polling. Luego continuar validación final de devoluciones y canje Club según prioridades existentes. No se considera pendiente reinstalar Chatwoot ni migrar el repositorio. Ver `docs/MASTER_MIGRATION_GUIDE.md`.
+
 ## Estado de fases
 
 ```text

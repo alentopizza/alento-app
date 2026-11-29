@@ -1,6 +1,6 @@
 # Instalación, infraestructura y recuperación de Alentó App
 
-Última auditoría documental: 2026-11-17.
+Última actualización documental: 2026-11-29.
 Alcance: instalación reproducible de la aplicación principal y mapa de dependencias externas conocidas. Este documento describe lo comprobado en el repositorio; no sustituye secretos, acceso a proveedores ni validación en EasyPanel.
 
 ## 1. Topología productiva conocida
@@ -13,12 +13,12 @@ Servicios visibles en el proyecto (confirmados por el usuario):
 - `alento-notifier`: servicio independiente de notificaciones.
 
 Aplicación:
-- Repositorio: `alentopizza/alento-app` (privado), rama `main`.
+- Repositorio oficial: `alentopizza/alento-app`, rama `main` (visibilidad pública constatada en GitHub; no almacenar secretos).
 - Dominio canónico: `https://alentopizza.com`.
 - Puerto interno: `3000`.
 - Runtime: Node.js 22.
 - Next.js 15.5.24, React 19.1.9, TypeScript 5.9.2, Prisma 6.15.0.
-- PostgreSQL productivo: servicio EasyPanel `alento-db`, base `alento`.
+- PostgreSQL productivo: imagen `postgres:18`, servicio EasyPanel `alento-db`, base `alento` (observado en la nueva VPS el 2026-11-29). CI continúa usando PostgreSQL 16 efímero.
 - Red interna DB documentada en `.env.example`: hostname `app_alento_alento-db`, puerto 5432, schema `public`. Confirmar el hostname real en EasyPanel antes de restaurar o conectar una VPS nueva.
 
 El estado visual verde de EasyPanel indica que el servicio está iniciado/saludable según su indicador; no demuestra por sí solo que todas las integraciones externas funcionen.
@@ -139,7 +139,7 @@ El script `scripts/verify-database-restore.js` es de solo lectura. Nunca ejecuta
 Documento operativo canónico y evidencia: `docs/BACKUPS_AND_RECOVERY.md`.
 
 Configuración verificada documentada:
-- Storage Provider: `Alentó Pizza Backups` (Google Drive).
+- Storage Provider actual: `Alento Pizza Gmail` (Google Drive); anterior: `Alentó Pizza Backups`.
 - Backup horario: cron `15 * * * *`; retención 48; ruta `alento/production/postgres/hourly`.
 - Backup diario: cron `30 8 * * *` en servidor UTC (aprox. 03:30 Bogotá); retención 30; ruta `alento/production/postgres/daily`.
 - Objetivo RPO: 1 hora. RTO: 2 horas.
@@ -271,7 +271,7 @@ La app consulta hasta 10 trabajos pendientes por ejecución, aplica locks y rein
 6. Comando de inicio: `npm start`.
 7. Configurar `PORT=3000` y el resto de variables descritas arriba.
 8. Configurar el puerto interno/target 3000 en EasyPanel y permitir tráfico privado desde `alento-app`.
-9. En `alento-app`, configurar `NOTIFIER_WEBHOOK_URL=http://<hostname-privado>:3000/events` y el mismo `NOTIFIER_SHARED_SECRET`.
+9. En `alento-app`, configurar `NOTIFIER_WEBHOOK_URL=http://app_alento_alento-notifier:3000/events` (hostname privado validado en la nueva VPS; verificar si cambia el proyecto) y el mismo `NOTIFIER_SHARED_SECRET`.
 10. En Chatwoot, generar/copiar un API access token válido y confirmar Account ID e Inbox ID de WhatsApp.
 11. Deploy del notifier; revisar logs para `Alento notifier listening on :3000` y `Scheduled notification polling enabled`.
 12. Probar `GET /health` desde la red privada y desde el health check de la app.
@@ -332,3 +332,11 @@ Siguen requiriendo inspección directa del servicio/proveedor actual:
 WhatsApp/Meta y las plantillas permanecen dentro de la instancia Chatwoot que se migra; no se debe crear una integración nueva. Make conserva el escenario y webhook actuales; solo se valida que el nuevo emisor mantenga el mismo contrato.
 
 No declarar una instalación 100% replicable hasta completar esos inventarios y ejecutar una restauración integral de prueba.
+
+## 13. Instalación oficial desde 2026-11-29
+
+Se conservaron repositorio, rama, dominios, Chatwoot, WhatsApp, Make y las claves originales necesarias para continuidad. Solo se trasladaron los tres servicios de Alentó. Para una instalación nueva: crear PostgreSQL compatible y servicio APP desde raíz del repo (Nixpacks; Node 22; install `npm ci`, build `npm run build`, start `npm run start`); restaurar únicamente en destino autorizado y mantener app/notifier detenidos durante el restore. Usar dominio temporal y evitar efectos externos reales mientras el origen escribe. Para migración definitiva congelar escrituras en origen, conservar copia de seguridad final y comprobar datos antes de activar la nueva producción.
+
+Validación registrada: restore remoto exitoso, aplicación y credenciales de administrador accesibles, SSL del dominio principal válido, Google Maps/Routes y WhatsApp/Push reales confirmados por el responsable. La conexión privada de Notifier está verificada; el dominio público del notifier es opcional para este flujo, no eliminarlo sin inventariar consumidores externos. Chatwoot permanece fuera de la VPS de Alentó. Pendientes: prueba Make específica, confirmar una sola instancia escritora/polling, verificar backups automáticos y restore independiente. Ver registro en `docs/MASTER_MIGRATION_GUIDE.md`.
+
+Para SSL, usar HTTPS público con destino HTTP puerto 3000 y resolutor configurado en Traefik. Diagnosticar DNS A/AAAA y logs de `easypanel-traefik`; no reiniciar ni borrar certificados de otros proyectos. En Google Cloud, autorizar temporalmente el referrer de pruebas, conservar dominios oficiales y retirar el temporal cuando ya no sea necesario. Cambios de variables NEXT_PUBLIC requieren nueva compilación.

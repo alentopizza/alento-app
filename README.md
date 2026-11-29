@@ -1,5 +1,7 @@
 # Alentó App
 
+Producción desde 2026-11-29: nueva VPS, mismo repositorio oficial `alentopizza/alento-app` y rama `main`. EasyPanel `app_alento`, PostgreSQL 18, app y notifier en red privada. Chatwoot y Make permanecen externos. Ver `docs/MASTER_MIGRATION_GUIDE.md` (registro de ejecución), `docs/INSTALLATION_AND_RECOVERY.md` y `docs/BACKUPS_AND_RECOVERY.md`. WhatsApp y Push reales confirmados por el responsable; backups horario y diario manuales exitosos. Pendientes: verificar ejecuciones automáticas, restore aislado, Make, y ausencia de escrituras/polling del origen.
+
 Aplicación operativa propia de Alentó Pizza para centralizar punto de venta, clientes, catálogo, pedidos, cocina, pagos, caja, configuración, reparto y la experiencia pública de pedidos.
 
 El proyecto consolida en una sola plataforma el sistema interno del restaurante y la app/web pública para clientes.
@@ -217,7 +219,7 @@ Las órdenes originadas por la experiencia pública ya usan `Order.source=WEB` y
 - PostgreSQL.
 - Prisma 6.
 - EasyPanel sobre VPS.
-- Repositorio GitHub privado.
+- Repositorio GitHub oficial `alentopizza/alento-app`, rama `main`; visibilidad pública observada el 2026-11-29. Nunca publicar secretos.
 
 ## Infraestructura actual
 

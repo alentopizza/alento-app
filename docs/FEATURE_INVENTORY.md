@@ -1,6 +1,6 @@
 # Inventario funcional de Alentó App
 
-Última auditoría: **2026-10-27**
+Última actualización: **2026-11-29**
 
 Este documento es el índice canónico entre lo que existe en `main` y la documentación funcional del proyecto. Su objetivo es evitar dos fallas:
 
@@ -29,7 +29,7 @@ Ante una discrepancia, revisar primero el código vigente, corregir el documento
 
 | Ruta | Acceso | Función | Documento canónico |
 | --- | --- | --- | --- |
-| `/interno` | ADMIN / POS / CASHIER | Punto de venta con borrador local persistente y visor web integrado en tercera columna (PWA) | `docs/POS.md`, `docs/POS_DRAFT_AND_WHATSAPP.md`, `docs/POS_WEB_VIEWER.md` |
+| `/interno` | ADMIN / POS / CASHIER | Punto de venta con borrador local persistente | `docs/POS.md`, `docs/POS_DRAFT_AND_WHATSAPP.md` |
 | `/pedidos` | ADMIN / POS / CASHIER | Operación y edición de pedidos | `docs/ORDERS.md` |
 | `/cocina` | ADMIN / KITCHEN | Producción | `docs/KITCHEN.md` |
 | `/clientes` | ADMIN / POS | CRM operativo | `docs/CUSTOMERS.md` |
@@ -197,7 +197,7 @@ Las extensiones propias vigentes de Alentó —Chatwoot, notifier/WhatsApp y mó
 
 ### Compatibilidad histórica de OrderSource
 
-`OrderSource` conserva un valor legacy de marketplace en Prisma únicamente por compatibilidad con PostgreSQL/datos históricos. No existe ruta, UI, credencial ni flujo operativo que lo utilice. No retirar valores de enum directamente mientras el arranque ejecute `prisma db push`; primero debe hacerse una migración controlada de cualquier fila histórica.
+`OrderSource` conserva un valor legacy de marketplace en Prisma únicamente por compatibilidad con PostgreSQL/datos históricos. No existe ruta, UI, credencial ni flujo operativo que lo utilice. No retirar valores de enum sin migración versionada y tratamiento controlado de filas históricas.
 
 ## Regla documental obligatoria
 
@@ -211,4 +211,4 @@ Todo cambio funcional debe incluir, en el mismo trabajo:
 
 No considerar una función terminada si falta su actualización documental.
 
-| Visor web integrado del POS | Columna derecha en la PWA con páginas HTTPS incrustables, selector Chatwoot/WhatsApp y fallback de WhatsApp a pestaña externa | `src/components/PosWebViewer.tsx`, `docs/POS_WEB_VIEWER.md` |
+Nota histórica: el visor web integrado del POS fue retirado mediante PR #20 (2026-11-14). No es una capacidad vigente; ver `docs/POS_WEB_VIEWER.md` como registro histórico.
