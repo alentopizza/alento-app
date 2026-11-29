@@ -26,6 +26,7 @@ function nextWithRequestId(request: NextRequest, requestId: string) {
 }
 
 const PAGE_ROLE_RULES: Array<{ prefix: string; roles: string[] }> = [
+  { prefix: "/home2", roles: ["ADMIN"] },
   { prefix: "/usuarios", roles: ["ADMIN"] },
   { prefix: "/configuracion", roles: ["ADMIN"] },
   { prefix: "/personalizacion", roles: ["ADMIN"] },

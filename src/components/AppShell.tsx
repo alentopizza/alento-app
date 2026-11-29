@@ -28,6 +28,7 @@ import {
 import PublicMobileNav from "@/components/PublicMobileNav";
 import PublicStoreClosedNotice from "@/components/PublicStoreClosedNotice";
 import PublicTracking from "@/components/PublicTracking";
+import { isHome2Path } from "@/lib/home2Preview";
 import StaffStoreStatus from "@/components/StaffStoreStatus";
 import {
   PUBLIC_CART_STORAGE_KEY,
@@ -205,6 +206,7 @@ export default function AppShell({
     pathname.startsWith("/seguimiento/");
 
   const publicSurface =
+    isHome2Path(pathname) ||
     pathname.startsWith("/login") ||
     pathname.startsWith("/setup/") ||
     pathname.startsWith("/cuenta") ||

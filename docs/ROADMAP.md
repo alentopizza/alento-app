@@ -240,3 +240,7 @@ Estado: **CHECKOUT WEB Y SEGUIMIENTO IMPLEMENTADOS Y EN PRODUCCIÓN / VALIDACIÓ
 Referencias canónicas: `docs/PUBLIC_CHECKOUT_MAPS.md`, `docs/COUPONS.md` y `docs/CLUB_POINTS.md`.
 
 No implementar un segundo motor comercial para la web.
+
+## Home 1 / Home 2 — 2026-11-29
+
+Home 1 conserva las rutas públicas oficiales. Se incorpora Home 2 como laboratorio ADMIN en `/home2`, con navegación y estilos propios, menú de referencia de solo lectura y secciones reservadas. Diseño final, configuradores, carrito aislado y selector de versión en Ajustes pendientes de propuesta y aprobación. Ver `docs/HOME_VARIANTS.md`. No se modifica checkout, catálogo ni schema.

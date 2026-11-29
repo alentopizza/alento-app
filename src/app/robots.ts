@@ -11,6 +11,7 @@ export default function robots(): MetadataRoute.Robots {
       disallow: [
         "/api",
         "/app2",
+        "/home2",
         "/caja",
         "/cart",
         "/clientes",

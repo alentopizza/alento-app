@@ -1070,3 +1070,7 @@ Implementación: ADMIN puede reabrir la caja cerrada del día operativo actual (
 ## Corrección de confirmación POS — 2026-11-29
 
 Se separaron las fases borrador, pago y pedido creado del POS activo. Tras éxito de la API se cierra el pago, se limpia el borrador y se muestra el modal existente con el consecutivo real. Nuevo pedido permite continuar sin recarga; el siguiente borrador se sigue persistiendo. No cambia la API ni PostgreSQL. Validación en navegador productivo pendiente de despliegue. Ver `docs/POS.md`.
+
+## Home 1 / Home 2 — 2026-11-29
+
+Home 1 conserva las rutas públicas oficiales. Se incorpora Home 2 como laboratorio ADMIN en `/home2`, con navegación y estilos propios, menú de referencia de solo lectura y secciones reservadas. Diseño final, configuradores, carrito aislado y selector de versión en Ajustes pendientes de propuesta y aprobación. Ver `docs/HOME_VARIANTS.md`. No se modifica checkout, catálogo ni schema.

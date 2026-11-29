@@ -855,3 +855,7 @@ PR #7 (`hotfix-10-refund-canceled-cash-history`) corrige:
 - documentación canónica desactualizada.
 
 PR #7 integrado el 2026-10-29; CI verde en main. Confirmar despliegue y validación productiva final del #10, sin confundir merge con prueba funcional.
+
+## Home 1 / Home 2 — 2026-11-29
+
+Home 1 conserva las rutas públicas oficiales. Se incorpora Home 2 como laboratorio ADMIN en `/home2`, con navegación y estilos propios, menú de referencia de solo lectura y secciones reservadas. Diseño final, configuradores, carrito aislado y selector de versión en Ajustes pendientes de propuesta y aprobación. Ver `docs/HOME_VARIANTS.md`. No se modifica checkout, catálogo ni schema.

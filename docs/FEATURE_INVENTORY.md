@@ -25,6 +25,14 @@ Ante una discrepancia, revisar primero el código vigente, corregir el documento
 | `/ubicacion` | Activa | Landing SEO de ubicación/horarios | `docs/SEO.md` |
 | `/domicilios` | Activa | Landing SEO de cobertura/domicilios | `docs/SEO.md` |
 
+## Laboratorio visual privado
+
+| Ruta | Acceso | Función |
+| --- | --- | --- |
+| `/home2` y `/home2/{menu,cart,club,cuenta}` | ADMIN | Base de diseño aislada; catálogo solo lectura y secciones reservadas. No realiza ventas. |
+
+Home 1 es la experiencia pública oficial. Ver `docs/HOME_VARIANTS.md`.
+
 ## Superficie interna
 
 | Ruta | Acceso | Función | Documento canónico |
