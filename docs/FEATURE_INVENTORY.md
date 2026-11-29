@@ -29,7 +29,7 @@ Ante una discrepancia, revisar primero el código vigente, corregir el documento
 
 | Ruta | Acceso | Función |
 | --- | --- | --- |
-| `/home2` y `/home2/{menu,cart,club,cuenta}` | ADMIN | Base de diseño aislada; catálogo solo lectura y secciones reservadas. No realiza ventas. |
+| `/home2` y `/home2/{menu,cart,club,cuenta}` | ADMIN | Tema navideño; catálogo real, configuración y carrito de prueba, Club condicional y cuenta simulada. No realiza ventas. |
 
 Home 1 es la experiencia pública oficial. Ver `docs/HOME_VARIANTS.md`.
 
@@ -220,3 +220,7 @@ Todo cambio funcional debe incluir, en el mismo trabajo:
 No considerar una función terminada si falta su actualización documental.
 
 Nota histórica: el visor web integrado del POS fue retirado mediante PR #20 (2026-11-14). No es una capacidad vigente; ver `docs/POS_WEB_VIEWER.md` como registro histórico.
+
+## Home 2 navideña — 2026-11-29
+
+Primera iteración visual privada: portada con botón Pide ahora e inicio de sesión de prueba, imágenes vigentes de Personalización, menú real con búsqueda, categorías y detalle, configuradores compartidos y carrito temporal aislado en memoria; Club respeta habilitación real. No se crean pedidos, pagos, OTP ni cambios en Home 1. Pendientes: validar en navegador y aprobar ajustes, checkout simulado y selector de versión. Ver `docs/HOME_VARIANTS.md`.

@@ -244,3 +244,7 @@ No implementar un segundo motor comercial para la web.
 ## Home 1 / Home 2 — 2026-11-29
 
 Home 1 conserva las rutas públicas oficiales. Se incorpora Home 2 como laboratorio ADMIN en `/home2`, con navegación y estilos propios, menú de referencia de solo lectura y secciones reservadas. Diseño final, configuradores, carrito aislado y selector de versión en Ajustes pendientes de propuesta y aprobación. Ver `docs/HOME_VARIANTS.md`. No se modifica checkout, catálogo ni schema.
+
+## Home 2 navideña — 2026-11-29
+
+Primera iteración visual privada: portada con botón Pide ahora e inicio de sesión de prueba, imágenes vigentes de Personalización, menú real con búsqueda, categorías y detalle, configuradores compartidos y carrito temporal aislado en memoria; Club respeta habilitación real. No se crean pedidos, pagos, OTP ni cambios en Home 1. Pendientes: validar en navegador y aprobar ajustes, checkout simulado y selector de versión. Ver `docs/HOME_VARIANTS.md`.
