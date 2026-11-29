@@ -1066,3 +1066,7 @@ Se reemplaza el panel fijo de WhatsApp de la ventana Electron por un visor web r
 ## Reapertura de Caja — 2026-11-28
 
 Implementación: ADMIN puede reabrir la caja cerrada del día operativo actual (Bogotá) con motivo obligatorio, sin otra sesión abierta ni posterior. Se preservan apertura, movimientos y cierre previo en Auditoría. Validación productiva pendiente de despliegue y prueba. Ver `docs/PAYMENTS_AND_CASH.md`.
+
+## Corrección de confirmación POS — 2026-11-29
+
+Se separaron las fases borrador, pago y pedido creado del POS activo. Tras éxito de la API se cierra el pago, se limpia el borrador y se muestra el modal existente con el consecutivo real. Nuevo pedido permite continuar sin recarga; el siguiente borrador se sigue persistiendo. No cambia la API ni PostgreSQL. Validación en navegador productivo pendiente de despliegue. Ver `docs/POS.md`.

@@ -18,7 +18,7 @@ Se conserva:
 
 El borrador se restaura al volver a '/interno', incluso después de navegar a Pedidos, Cocina u otro módulo que desmonte el POS. Se hidrata antes de activar el guardado para evitar que los valores iniciales sobrescriban el borrador. La posición vertical se recupera después de cargar el catálogo.
 
-Al confirmar la creación del pedido, el POS limpia el borrador y reinicia el formulario para evitar que un pedido ya creado vuelva a aparecer como pedido pendiente de enviar.
+Al recibir confirmación exitosa del servidor, el POS elimina el borrador anterior, cierra el pago y reinicia los datos del pedido. El modal pequeño de éxito vive fuera del formulario de pago; limpiar carrito o cliente no lo borra. Mientras se muestra la confirmación no se vuelve a guardar el borrador anterior. Al pulsar Nuevo pedido se descarta la confirmación sin recargar y la persistencia sigue habilitada. Cerrar el pago sin crear o recibir un error conserva el pedido en construcción. Un borrador antiguo con carrito vacío no reabre el pago.
 
 La persistencia es local al navegador/perfil donde se usa la PWA. No es un borrador compartido entre diferentes equipos o perfiles. Los datos de pedido siguen sin ser un pedido real hasta que el usuario confirma el checkout; la autoridad de precios y validaciones continúa siendo el servidor.
 

@@ -373,6 +373,8 @@ Después de guardar se muestra un modal moderno con:
 - confirmación de que quedó disponible en operación;
 - acción para iniciar un nuevo pedido.
 
+Desde 2026-11-29, el POS activo (`StructuredPosPageV2`) administra el pago y la confirmación como fases excluyentes mediante `src/lib/posCheckoutState.ts`. Al recibir una respuesta exitosa de `/api/orders` (incluido replay idempotente), se cierra el pago, se limpia el borrador y se monta el modal existente con los datos del servidor, independientemente del carrito y cliente. Nuevo pedido descarta la confirmación sin recargar; la persistencia permanece habilitada. Si la creación falla, se conserva el formulario y el borrador. No se cambian contratos, pagos ni notificaciones.
+
 ## UI cerrada para esta etapa
 
 El encabezado comunica:

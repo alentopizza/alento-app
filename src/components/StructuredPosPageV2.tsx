@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useReducer, useState } from "react";
 import {
   Bike,
   ChevronDown,
@@ -13,7 +13,8 @@ import {
   UserPlus,
   UserRound,
 } from "lucide-react";
-import OrderCheckoutModal from "@/components/OrderCheckoutModal";
+import OrderCheckoutModal, { OrderCreatedModal } from "@/components/OrderCheckoutModal";
+import { initialPosCheckoutState, posCheckoutReducer, type CreatedOrder } from "@/lib/posCheckoutState";
 import PosCartLine from "@/components/PosCartLine";
 import CustomPizzaConfigurator from "@/components/CustomPizzaConfigurator";
 import type { CustomPizzaOrderConfiguration, OrderLineConfiguration, StandardOrderConfiguration } from "@/lib/orderConfiguration";
@@ -135,7 +136,9 @@ export default function StructuredPosPageV2() {
   const [comboConfig, setComboConfig] = useState<ComboConfig | null>(null);
   const [editingCartKey, setEditingCartKey] = useState<string | null>(null);
   const [configError, setConfigError] = useState("");
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkout, dispatchCheckout] = useReducer(posCheckoutReducer, initialPosCheckoutState);
+  const checkoutOpen = checkout.phase === "payment";
+  const createdOrder = checkout.phase === "created" ? checkout.order : null;
   const [deliveryQuote, setDeliveryQuote] = useState<DeliveryQuote | null>(null);
   const [deliveryQuoteLoading, setDeliveryQuoteLoading] = useState(false);
   const [deliveryQuoteError, setDeliveryQuoteError] = useState("");
@@ -189,7 +192,7 @@ export default function StructuredPosPageV2() {
           if (draft.comboConfig) setComboConfig(draft.comboConfig);
           if (typeof draft.editingCartKey === "string" || draft.editingCartKey === null) setEditingCartKey(draft.editingCartKey ?? null);
           if (typeof draft.configError === "string") setConfigError(draft.configError);
-          if (typeof draft.checkoutOpen === "boolean") setCheckoutOpen(draft.checkoutOpen);
+          if (draft.checkoutOpen === true && Array.isArray(draft.cart) && draft.cart.length > 0) dispatchCheckout({ type: "open" });
           if (typeof draft.deliveryFeeOverrideInput === "string" || draft.deliveryFeeOverrideInput === null) setDeliveryFeeOverrideInput(draft.deliveryFeeOverrideInput ?? null);
           if (typeof draft.showCustomerModal === "boolean") setShowCustomerModal(draft.showCustomerModal);
           if (draft.customerModalSection === "PERSONAL" || draft.customerModalSection === "LOCATION") setCustomerModalSection(draft.customerModalSection);
@@ -222,7 +225,7 @@ export default function StructuredPosPageV2() {
   }, [draftHydrated, catalog]);
 
   useEffect(() => {
-    if (!draftHydrated) return;
+    if (!draftHydrated || createdOrder) return;
     const draft: PosDraftSnapshot = {
       version: 1,
       savedAt: Date.now(),
@@ -253,7 +256,7 @@ export default function StructuredPosPageV2() {
     };
     try { window.localStorage.setItem(POS_DRAFT_STORAGE_KEY, JSON.stringify(draft)); } catch {}
   }, [
-    draftHydrated, activeCategory, productQuery, fulfillmentType, orderTypeOpen,
+    draftHydrated, createdOrder, activeCategory, productQuery, fulfillmentType, orderTypeOpen,
     selectedCustomer, query, cart, pizzaConfig, customPizzaConfig, comboConfig,
     editingCartKey, configError, checkoutOpen, deliveryFeeOverrideInput,
     showCustomerModal, customerModalSection, editingCustomer, name, countryCode,
@@ -878,9 +881,11 @@ export default function StructuredPosPageV2() {
     setCart((current) => current.map((item) => item.key === key ? { ...item, quantity: item.quantity + delta } : item).filter((item) => item.quantity > 0));
   }
 
-  function handleOrderCreated() {
+  function handleOrderCreated(order: CreatedOrder) {
+    // La respuesta exitosa reemplaza el pago por una confirmación independiente.
+    dispatchCheckout({ type: "created", order });
     try { window.localStorage.removeItem(POS_DRAFT_STORAGE_KEY); } catch {}
-    setDraftHydrated(false);
+    // Mantener hidratación habilitada para que el próximo pedido vuelva a persistir.
     setCart([]);
     setSelectedCustomer(null);
     setQuery("");
@@ -896,6 +901,14 @@ export default function StructuredPosPageV2() {
     setDeliveryFeeOverrideInput(null);
     setShowCustomerModal(false);
     setEditingCustomer(null);
+    setCustomerModalSection("PERSONAL");
+    setName("");
+    setCountryCode("+57");
+    setPhone("");
+    setEmail("");
+    setNotes("");
+    setCustomerError("");
+    setAddressEditor(null);
   }
 
   return (
@@ -1430,7 +1443,7 @@ export default function StructuredPosPageV2() {
 
                 <button
                   type="button"
-                  onClick={() => setCheckoutOpen(true)}
+                  onClick={() => dispatchCheckout({ type: "open" })}
                   disabled={!canContinue}
                   className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[16px] bg-[linear-gradient(135deg,#ef1d26,#c90f16)] px-4 text-white shadow-[0_10px_22px_rgba(226,26,34,.24)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/30 disabled:shadow-none"
                 >
@@ -1455,9 +1468,13 @@ export default function StructuredPosPageV2() {
         cart={cart}
         subtotal={subtotal}
         deliveryFeeOverride={deliveryFeeOverride}
-        onClose={() => { setCheckoutOpen(false); setDraftHydrated(true); }}
+        onClose={() => dispatchCheckout({ type: "close" })}
         onCreated={handleOrderCreated}
       />
+
+      {createdOrder && (
+        <OrderCreatedModal createdOrder={createdOrder} onNewOrder={() => dispatchCheckout({ type: "new" })} />
+      )}
 
       {showCustomerModal && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-2 sm:p-4">
