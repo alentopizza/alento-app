@@ -13,7 +13,7 @@ Ante una discrepancia, revisar primero el código vigente, corregir el documento
 
 | Ruta | Estado | Función | Documento canónico |
 | --- | --- | --- | --- |
-| `/` | Activa | Home pública y acceso al menú | `README.md`, `docs/SEO.md` |
+| `/` | Activa | Home 1: bienvenida negra, botón Pide ahora y acceso a cuenta | `README.md`, `docs/SEO.md` |
 | `/menu` | Activa | Catálogo público | `docs/CURRENT_STATE.md`, `docs/SEO.md` |
 | `/menu/[slug]` | Activa | Página indexable de producto | `docs/SEO.md` |
 | `/menu/categoria/[slug]` | Activa | Página indexable de categoría | `docs/SEO.md` |
@@ -226,3 +226,7 @@ Nota histórica: el visor web integrado del POS fue retirado mediante PR #20 (20
 Primera iteración visual experimental, accesible por URL directa sin autenticación: portada con botón Pide ahora e inicio de sesión de prueba, imágenes vigentes de Personalización, menú real con búsqueda, categorías y detalle, configuradores compartidos y carrito temporal aislado en memoria; Club respeta habilitación real. No se crean pedidos, pagos, OTP ni cambios en Home 1. Pendientes: validar en navegador y aprobar ajustes, checkout simulado y selector de versión. Ver `docs/HOME_VARIANTS.md`.
 
 Acceso de prueba Home 2: público por URL directa desde 2026-11-29 por autorización del responsable. Se conserva noindex, aislamiento de carrito y simulación de cuenta; no se habilita checkout real. Home 1 y permisos internos permanecen intactos.
+
+## Bienvenida oficial Home 1 — 2026-11-29
+
+Por aprobación del responsable tras la prueba móvil de Home 2, se actualiza únicamente la portada `/`: tema negro, logo original, eslogan, botón Pide ahora (sin deslizar) hacia `/menu` y acceso Inicia sesión hacia `/cuenta` (login real para invitados). Conserva imágenes configuradas, horario/cierre, contacto, SEO, PWA y redirección de colaboradores. Home 2 permanece experimental sin cambios. Validación en navegador pendiente de despliegue. Ver `docs/HOME_VARIANTS.md`.

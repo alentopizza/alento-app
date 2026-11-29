@@ -191,7 +191,7 @@ El flujo público vigente incluye:
 La experiencia pública está operativa y continúa en mejora incremental. Incluye:
 
 - Home principal aprobada en `/`;
-- slider de acceso hacia `/menu`;
+- bienvenida negra con logo oficial, eslogan, botón Pide ahora hacia `/menu` y acceso Inicia sesión hacia `/cuenta` (redirige a `/login` si no hay sesión);
 - Home móvil `1080 × 2160 px` y escritorio `1920 × 1080 px`;
 - personalización desde `/personalizacion`;
 - `/menu` con catálogo real y diseño responsive;
