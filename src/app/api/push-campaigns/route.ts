@@ -11,12 +11,12 @@ import {
 import {
   isPushActionType,
   isPushAudience,
+  isPushCampaignAudience,
   normalizePushAction,
   isCustomerPushAudience,
   PUSH_AUDIENCES,
   pushAudienceWhere,
   type PushActionType,
-  type PushAudience,
 } from "@/lib/pushCampaigns";
 import {
   reportOperationalIncident,
@@ -197,7 +197,7 @@ export async function POST(request: NextRequest) {
   const subtitle = text(body?.subtitle, 30) || null;
   const message = text(body?.body, 240);
   const imageUrl = text(body?.imageUrl, 1000) || null;
-  const audience = String(body?.audience || "") as PushAudience;
+  const audience: unknown = body?.audience;
   const actionType = String(body?.actionType || "") as PushActionType;
 
   if (!title) {
@@ -214,9 +214,9 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!isPushAudience(audience)) {
+  if (!isPushCampaignAudience(audience)) {
     return NextResponse.json(
-      { error: "Selecciona una audiencia válida." },
+      { error: "Las nuevas campañas solo se pueden enviar a clientes o domiciliarios." },
       { status: 400 },
     );
   }

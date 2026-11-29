@@ -115,6 +115,17 @@ export const PUSH_AUDIENCES: PushAudience[] = [
   "CUSTOMERS", "CUSTOMERS_LINKED", "CUSTOMERS_UNLINKED", "DRIVERS", "KITCHEN", "POS", "ADMIN", "ALL_STAFF",
 ];
 
+// Las audiencias históricas y operativas siguen siendo válidas para lectura y diagnóstico.
+export const PUSH_CAMPAIGN_AUDIENCES = [
+  "CUSTOMERS", "CUSTOMERS_LINKED", "CUSTOMERS_UNLINKED", "DRIVERS",
+] as const satisfies readonly PushAudience[];
+
+export type PushCampaignAudience = (typeof PUSH_CAMPAIGN_AUDIENCES)[number];
+
+export function isPushCampaignAudience(value: unknown): value is PushCampaignAudience {
+  return PUSH_CAMPAIGN_AUDIENCES.some((audience) => audience === value);
+}
+
 export function isCustomerPushAudience(audience: PushAudience) {
   return audience === "CUSTOMERS" || audience === "CUSTOMERS_LINKED" || audience === "CUSTOMERS_UNLINKED";
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import StaffPushDeviceControl from "@/components/StaffPushDeviceControl";
-import { defaultPushPath, isCustomerPushAudience, isPushAudience, normalizePushAction, pushCampaignStatus, type PushActionType, type PushAudience } from "@/lib/pushCampaigns";
+import { defaultPushPath, isCustomerPushAudience, isPushCampaignAudience, normalizePushAction, PUSH_CAMPAIGN_AUDIENCES, pushCampaignStatus, type PushActionType, type PushAudience, type PushCampaignAudience } from "@/lib/pushCampaigns";
 import { BellRing, CheckCircle2, ChevronLeft, ChevronRight, Eye, History, LayoutDashboard, RefreshCcw, Send, Smartphone, UploadCloud, Users, X } from "lucide-react";
 
 type Campaign = {
@@ -27,12 +27,16 @@ const audienceOptions: { id: PushAudience; label: string }[] = [
   { id: "CUSTOMERS", label: "Todos los clientes" },
   { id: "CUSTOMERS_LINKED", label: "Clientes vinculados" },
   { id: "CUSTOMERS_UNLINKED", label: "Clientes sin vincular" },
-  { id: "DRIVERS", label: "Repartidores" },
+  { id: "DRIVERS", label: "Domiciliarios" },
   { id: "KITCHEN", label: "Cocina" },
   { id: "POS", label: "POS / Caja" },
   { id: "ADMIN", label: "Administración" },
   { id: "ALL_STAFF", label: "Todo el equipo" },
 ];
+const campaignAudienceOptions = PUSH_CAMPAIGN_AUDIENCES.map((id) => ({
+  id,
+  label: audienceOptions.find((option) => option.id === id)?.label ?? id,
+}));
 const ALENTO_PUSH_ICON = "https://storage.googleapis.com/glide-prod.appspot.com/uploads-v2/ka91FhewP8WCQ2jD9VzF/pub/esHVvv9U23OXjH5ATQqA.png";
 const tabs = [{ id: "summary", label: "Resumen", Icon: LayoutDashboard }, { id: "create", label: "Crear campaña", Icon: Send }, { id: "audiences", label: "Audiencias", Icon: Users }, { id: "history", label: "Historial", Icon: History }] as const;
 const card = "alento-card min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5";
@@ -186,7 +190,7 @@ export default function PushCampaignManager() {
   const [historyPage, setHistoryPage] = useState(1);
   const [detail, setDetail] = useState<Campaign | null>(null);
   const [step, setStep] = useState(1);
-  const [audience, setAudience] = useState<PushAudience | "">("");
+  const [audience, setAudience] = useState<PushCampaignAudience | "">("");
   const [title, setTitle] = useState("");
   const [subtitle, setSubtitle] = useState("");
   const [body, setBody] = useState("");
@@ -265,7 +269,7 @@ export default function PushCampaignManager() {
 
 
   function chooseAudience(value: string) {
-    if (!isPushAudience(value)) { setAudience(""); setActionValue(""); return; }
+    if (!isPushCampaignAudience(value)) { setAudience(""); setActionValue(""); setConfirmedCount(null); return; }
     setAudience(value); setActionValue(actionType === "SECTION" ? sectionsFor(value)[0].value : defaultPushPath(value)); setConfirmedCount(null);
   }
   function openTab(value: Tab) { if (!inFlight.current) { setTab(value); setDetail(null); } }
@@ -305,20 +309,38 @@ export default function PushCampaignManager() {
     </div><p className="mt-3 text-xs text-neutral-500">El aspecto final depende del sistema operativo y navegador.</p></div>;
   const summary = data?.summary;
   return <div className="space-y-4">
-    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[linear-gradient(110deg,#111,#171717_58%,#641018)] p-5 text-white"><div className="flex items-center gap-3"><BellRing className="h-8 w-8 text-[#ffcc00]" /><div><p className="text-xs font-bold uppercase tracking-wider text-red-300">Centro de notificaciones</p><h1 className="text-2xl font-black">Notificaciones PWA</h1><p className="mt-1 text-sm text-white/70">Campañas, audiencias y resultados.</p></div></div><button type="button" disabled={sending} onClick={() => openTab("create")} className={primary}><Send size={18} /> Nueva campaña</button></header>
+    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[linear-gradient(110deg,#111,#171717_58%,#641018)] p-4 text-white sm:p-5">
+      <div className="flex min-w-0 items-center gap-3">
+        <BellRing className="h-8 w-8 shrink-0 text-[#ffcc00]" />
+        <div className="min-w-0">
+          <p className="text-xs font-bold uppercase tracking-wider text-red-300">Centro de notificaciones</p>
+          <h1 className="text-2xl font-black">Notificaciones PWA</h1>
+          <p className="mt-1 text-sm text-white/80">Campañas para incentivar ventas y motivar a los domiciliarios.</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        <span role="status" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/20 bg-black/20 px-3 text-sm font-semibold text-white">
+          <span aria-hidden="true" className={"h-2.5 w-2.5 shrink-0 rounded-full " + (loading ? "bg-[#ffcc00] animate-pulse" : data?.configured ? "bg-emerald-400" : "bg-red-400")} />
+          {loading ? "Actualizando…" : data ? data.configured ? "Web Push configurado" : "Web Push sin configurar" : "Datos no disponibles"}
+        </span>
+        <button type="button" onClick={load} disabled={loading || sending} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/40 bg-white/10 px-3 py-2 text-sm font-bold text-white hover:bg-white/20 disabled:opacity-50">
+          <RefreshCcw size={15} className={loading ? "animate-spin" : ""} /> Actualizar
+        </button>
+        <button type="button" disabled={sending} onClick={() => openTab("create")} className={primary}><Send size={18} /> Nueva campaña</button>
+      </div>
+    </header>
     <nav aria-label="Centro Push" className="flex flex-wrap gap-1 rounded-2xl border border-neutral-200 bg-white p-1.5">{tabs.map(({ id, label, Icon }) => <button key={id} type="button" disabled={sending} aria-current={tab === id ? "page" : undefined} className={"flex min-h-10 items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold " + (tab === id ? "bg-[#ffcc00] text-neutral-950" : "text-neutral-600 hover:bg-neutral-100")} onClick={() => openTab(id)}><Icon size={17} />{label}</button>)}</nav>
-    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-neutral-600"><span role="status">{loading ? "Actualizando datos…" : data ? data.configured ? "Web Push configurado" : "Web Push sin configurar" : "Datos no disponibles"}</span><button type="button" onClick={load} disabled={loading || sending} className={secondary}><RefreshCcw size={15} /> Actualizar</button></div>
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{error}</p>}
     {notice && <p role="status" className="rounded-xl border border-neutral-200 bg-white p-3 text-sm text-neutral-800">{notice}</p>}
     {data && data.legacyCount > 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Hay {data.legacyCount} registros históricos pendientes de integración. El alcance se vuelve a verificar antes del envío.</p>}
     {tab === "summary" && <>
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{[{label:"Campañas", value:summary?.campaigns, Icon:Send, accent:"text-red-600"}, {label:"Envíos aceptados", value:summary?.accepted, Icon:CheckCircle2, accent:"text-amber-600"}, {label:"Aperturas", value:summary?.opened, Icon:Eye, accent:"text-emerald-700"}, {label:"Suscripciones únicas", value:summary?.uniqueCount, Icon:Users, accent:"text-neutral-600"}].map(({label,value,Icon,accent}) => <div key={label} className={card}><Icon size={24} className={accent} /><p className="mt-2 text-sm font-bold text-neutral-600">{label}</p><b className="text-3xl tabular-nums">{value ?? "—"}</b></div>)}</div>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]"><section className={card}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-black">Campañas recientes</h2><button type="button" className={secondary} onClick={() => openTab("history")}>Ver historial</button></div><CampaignTable rows={data?.recent ?? []} onDetail={setDetail} /><p className="mt-3 text-xs text-neutral-500">Aceptados no equivale a leídos. Aperturas registradas al tocar la notificación.</p></section><aside className="space-y-3"><section className={card}><h2 className="mb-3 text-lg font-black">Audiencias</h2>{(["CUSTOMERS_LINKED","CUSTOMERS_UNLINKED","ALL_STAFF"] as const).map((id) => <button key={id} type="button" className="flex w-full items-center justify-between gap-2 border-b border-neutral-100 py-3 text-left text-sm last:border-0" onClick={() => openAudience(id)}><span>{audienceLabel(id)}</span><b>{data?.counts[id] ?? "—"} <span className="text-red-600">→</span></b></button>)}<p className="mt-2 text-xs text-neutral-500">Un dispositivo puede pertenecer a más de una audiencia.</p></section><StaffPushDeviceControl onChanged={load} /></aside></div>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]"><section className={card}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-black">Campañas recientes</h2><button type="button" className={secondary} onClick={() => openTab("history")}>Ver historial</button></div><CampaignTable rows={data?.recent ?? []} onDetail={setDetail} /><p className="mt-3 text-xs text-neutral-500">Aceptados no equivale a leídos. Aperturas registradas al tocar la notificación.</p></section><aside className="space-y-3"><section className={card}><h2 className="mb-3 text-lg font-black">Audiencias de campañas</h2>{PUSH_CAMPAIGN_AUDIENCES.map((id) => <button key={id} type="button" className="flex w-full items-center justify-between gap-2 border-b border-neutral-100 py-3 text-left text-sm last:border-0" onClick={() => openAudience(id)}><span>{audienceLabel(id)}</span><b>{data?.counts[id] ?? "—"} <span className="text-red-600">→</span></b></button>)}<p className="mt-2 text-xs text-neutral-500">Un dispositivo puede pertenecer a más de una audiencia.</p></section><StaffPushDeviceControl onChanged={load} /></aside></div>
       <section className={card}><div className="flex items-center gap-3"><Smartphone size={23} /><div><h2 className="font-bold">Estado del canal Web Push</h2><p className="text-sm text-neutral-600">{data?.configured ? "Configuración disponible. Usa una prueba para verificar recepción." : "Configuración no confirmada."}</p></div></div></section>
     </>}
     {tab === "create" && <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]"><section className={card}><h2 className="text-xl font-black">Crear campaña</h2><div className="my-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{["Audiencia","Contenido","Vista previa","Confirmar"].map((label,i) => <div key={label} className={"rounded-xl p-2 text-center text-xs font-bold " + (step === i+1 ? "bg-[#ffcc00] text-neutral-950" : "bg-neutral-100 text-neutral-600")}>{i+1}. {label}</div>)}</div>
       <fieldset disabled={sending} className="grid gap-4">
-      {step === 1 && <><p className="text-sm text-neutral-600">Selecciona la audiencia. El alcance cuenta suscripciones, no personas.</p><div className="grid gap-2 sm:grid-cols-2">{audienceOptions.map(({id,label}) => <button key={id} type="button" aria-pressed={audience === id} onClick={() => chooseAudience(id)} className={"rounded-xl border p-3 text-left " + (audience === id ? "border-red-600 bg-red-50" : "border-neutral-200 bg-white")}><span className="block font-bold">{label}</span><span className="text-sm text-neutral-600">{data?.counts[id] ?? "—"} suscripciones</span></button>)}</div></>}
+      {step === 1 && <><p className="text-sm text-neutral-600">Selecciona clientes para incentivar ventas o domiciliarios para comunicar incentivos. El alcance cuenta suscripciones, no personas.</p><div className="grid gap-2 sm:grid-cols-2">{campaignAudienceOptions.map(({id,label}) => <button key={id} type="button" aria-pressed={audience === id} onClick={() => chooseAudience(id)} className={"rounded-xl border p-3 text-left " + (audience === id ? "border-red-600 bg-red-50" : "border-neutral-200 bg-white")}><span className="block font-bold">{label}</span><span className="text-sm text-neutral-600">{data?.counts[id] ?? "—"} suscripciones</span></button>)}</div></>}
       {step === 2 && <><label className="text-sm font-bold">Título · {title.length}/20<input value={title} maxLength={20} onChange={(e)=>setTitle(e.target.value)} className={input} placeholder="Escribe un título" /></label><label className="text-sm font-bold">Subtítulo · {subtitle.length}/30<input value={subtitle} maxLength={30} onChange={(e)=>setSubtitle(e.target.value)} className={input} placeholder="Opcional" /></label><label className="text-sm font-bold">Mensaje · {body.length}/240<textarea value={body} maxLength={240} onChange={(e)=>setBody(e.target.value)} className={input+" min-h-28"} placeholder="Escribe tu mensaje…" /></label><div><p className="text-sm font-bold">Imagen opcional</p><input type="file" ref={fileRef} accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e)=>{ const file=e.target.files?.[0]; if(file) void uploadImage(file); }} /><div className="mt-2 flex flex-wrap gap-2"><button type="button" className={secondary} disabled={uploading} onClick={()=>fileRef.current?.click()}><UploadCloud size={18}/>{uploading?"Cargando…":imageUrl?"Cambiar imagen":"Seleccionar imagen"}</button>{imageUrl && <button type="button" className={secondary} onClick={()=>setImageUrl("")}><X size={16}/>Quitar</button>}</div></div>
       <label className="text-sm font-bold">Al tocar, abrir<select className={input} value={actionType} onChange={(e)=>{ const type=e.target.value as PushActionType; setActionType(type); if(audience) setActionValue(type==="SECTION"?sectionsFor(audience)[0].value:type==="APP"?defaultPushPath(audience):""); }}><option value="APP">Aplicación</option><option value="SECTION">Sección</option><option value="WEB">Web</option><option value="NONE">Nada</option></select></label>
       {actionType==="SECTION" && audience && <label className="text-sm font-bold">Sección<select className={input} value={actionValue} onChange={(e)=>setActionValue(e.target.value)}>{sectionsFor(audience).map(({value,label})=><option key={value} value={value}>{label}</option>)}</select></label>}{actionType==="WEB" && <label className="text-sm font-bold">Dirección web<input className={input} value={actionValue} onChange={(e)=>setActionValue(e.target.value)} placeholder="https://…" /></label>}</>}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultPushPath, isPushAudience, pushAudienceWhere, pushCampaignStatus } from "./pushCampaigns";
+import { defaultPushPath, isPushAudience, isPushCampaignAudience, PUSH_CAMPAIGN_AUDIENCES, pushAudienceWhere, pushCampaignStatus } from "./pushCampaigns";
 
 describe("audiencias Push", () => {
   it("separa clientes identificados de anónimos sin excluir suscripciones dobles", () => {
@@ -12,6 +12,15 @@ describe("audiencias Push", () => {
   it("mantiene roles activos y opt-in de staff", () => {
     expect(pushAudienceWhere("DRIVERS")).toEqual({ staffOptIn: true, user: { active: true, roles: { hasSome: ["DRIVER", "DISPATCH"] } } });
     expect(isPushAudience("UNKNOWN")).toBe(false);
+  });
+  it("limita nuevas campañas a clientes y domiciliarios sin perder lectura histórica", () => {
+    expect(PUSH_CAMPAIGN_AUDIENCES).toEqual(["CUSTOMERS", "CUSTOMERS_LINKED", "CUSTOMERS_UNLINKED", "DRIVERS"]);
+    for (const audience of PUSH_CAMPAIGN_AUDIENCES) expect(isPushCampaignAudience(audience)).toBe(true);
+    for (const audience of ["KITCHEN", "POS", "ADMIN", "ALL_STAFF"]) {
+      expect(isPushAudience(audience)).toBe(true);
+      expect(isPushCampaignAudience(audience)).toBe(false);
+    }
+    for (const invalid of ["", "UNKNOWN", null, undefined, ["CUSTOMERS"]]) expect(isPushCampaignAudience(invalid)).toBe(false);
   });
   it("distingue resultados parciales y estados históricos", () => {
     expect(pushCampaignStatus("SENT", 10, 8, 2)).toBe("PARTIAL");
