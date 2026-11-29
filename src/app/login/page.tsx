@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, KeyRound, MessageCircle, ShieldCheck, Zap } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, Mail, MessageCircle, ShieldCheck, Zap } from "lucide-react";
 import { SEO_ICON } from "@/lib/seo";
 import PublicMobileNav from "@/components/PublicMobileNav";
 import {
@@ -52,6 +52,7 @@ export default function UnifiedLoginPage() {
   const [code, setCode] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
@@ -82,6 +83,7 @@ export default function UnifiedLoginPage() {
 
   function switchMode(nextMode: Mode) {
     setMode(nextMode);
+    setShowPassword(false);
     setError("");
     setBusy(false);
     if (nextMode === "customer") {
@@ -200,7 +202,7 @@ export default function UnifiedLoginPage() {
               ) : (
                 <>Revisa tu <span className="text-[#ffcc00]">WhatsApp</span></>
               )
-            ) : "Iniciar sesión"}
+            ) : <>Bienvenido, <span className="underline decoration-[#ffcc00] decoration-[3px] underline-offset-[6px]">colaborador</span></>}
           </h1>
           {mode === "customer" && <MessageCircle aria-hidden="true" size={26} className="mx-auto mt-2 text-[#25D366]" />}
           <p className="alento-ui-body mx-auto mt-2 max-w-[340px] leading-relaxed text-white/90">
@@ -208,7 +210,7 @@ export default function UnifiedLoginPage() {
               ? step === "phone"
                 ? "Te enviaremos un código por WhatsApp para ingresar o crear tu cuenta. No necesitas contraseña."
                 : `Enviamos un código de 6 dígitos al número ${countryCode} ${phone}. Escríbelo aquí para ingresar.`
-              : "Ingresa con el correo y contraseña asignados por un administrador."}
+              : "Ingresa con tu correo y contraseña asignados."}
           </p>
         </header>
 
@@ -300,44 +302,55 @@ export default function UnifiedLoginPage() {
               </>
             )}
 
-            <button type="button" disabled={busy} onClick={() => router.push("/menu")} className="alento-ui-control mt-1 flex min-h-11 w-full items-center justify-center gap-2 text-white/85 transition hover:text-white disabled:opacity-50">
-              <ArrowLeft size={17} aria-hidden="true" /> Volver al menú
-            </button>
           </form>
         ) : (
-          <form onSubmit={loginStaff} className="p-6">
-            <label className="block">
-              <span className="text-[12px] font-semibold text-white/70">Correo</span>
+          <form onSubmit={loginStaff} className="p-5 sm:p-6">
+            <label htmlFor="staff-email" className="alento-ui-body block text-white/90">Correo</label>
+            <div className="relative mt-2">
+              <Mail aria-hidden="true" size={20} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/60" />
               <input
+                id="staff-email"
                 type="email"
                 autoComplete="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                className="mt-2 h-12 w-full rounded-xl border border-white/10 bg-white/[0.06] px-4 text-sm text-white outline-none transition placeholder:text-white/25 focus:border-[#e21a22] focus:ring-2 focus:ring-[#e21a22]/20"
+                className="h-12 w-full rounded-xl border border-white/25 bg-white/[0.07] pl-11 pr-3 text-[16px] text-white outline-none transition placeholder:text-white/50 focus:border-[#e21a22] focus:ring-2 focus:ring-[#e21a22]/20"
                 placeholder="colaborador@alento.com"
               />
-            </label>
+            </div>
 
-            <label className="mt-4 block">
-              <span className="text-[12px] font-semibold text-white/70">Contraseña</span>
+            <label htmlFor="staff-password" className="alento-ui-body mt-4 block text-white/90">Contraseña</label>
+            <div className="relative mt-2">
+              <LockKeyhole aria-hidden="true" size={20} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-white/60" />
               <input
-                type="password"
+                id="staff-password"
+                type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                className="mt-2 h-12 w-full rounded-xl border border-white/10 bg-white/[0.06] px-4 text-sm text-white outline-none transition placeholder:text-white/25 focus:border-[#e21a22] focus:ring-2 focus:ring-[#e21a22]/20"
+                className="h-12 w-full rounded-xl border border-white/25 bg-white/[0.07] pl-11 pr-12 text-[16px] text-white outline-none transition placeholder:text-white/50 focus:border-[#e21a22] focus:ring-2 focus:ring-[#e21a22]/20"
                 placeholder="••••••••"
               />
-            </label>
+              <button
+                type="button"
+                aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                aria-controls="staff-password"
+                onClick={() => setShowPassword((visible) => !visible)}
+                className="absolute inset-y-0 right-0 flex w-12 items-center justify-center rounded-r-xl text-white/65 transition hover:text-white focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-[#ffcc00]"
+              >
+                {showPassword ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
+              </button>
+            </div>
 
-            {error && <p className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-[11px] text-red-300">{error}</p>}
+            {error && <p role="alert" className="alento-ui-body mt-3 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-red-200">{error}</p>}
 
             <button
               type="submit"
               disabled={busy}
-              className="mt-5 h-12 w-full rounded-xl bg-[#e21a22] text-[13px] font-bold text-white shadow-[0_10px_26px_rgba(226,26,34,.24)] transition hover:bg-[#ef1c25] disabled:opacity-50"
+              className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-full border-2 border-[var(--brand-red)] bg-[#ffcc00] px-3 py-3 text-[15px] font-bold leading-snug text-[#171717] transition hover:bg-[#ffe16a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
             >
-              {busy ? "Ingresando..." : "Ingresar como colaborador"}
+              <span>{busy ? "Ingresando..." : "Ingresar como colaborador"}</span>
+              {!busy && <ArrowRight size={18} aria-hidden="true" className="shrink-0" />}
             </button>
 
             {needsBootstrap && (
@@ -354,19 +367,11 @@ export default function UnifiedLoginPage() {
               type="button"
               onClick={() => switchMode("customer")}
               disabled={busy}
-              className="alento-ui-control mt-5 min-h-11 w-full rounded-xl border border-white/60 bg-white/[0.05] text-white transition hover:bg-white/[0.08] disabled:opacity-50"
+              className="alento-ui-control mt-3 min-h-11 w-full rounded-full border border-white/75 bg-white/[0.05] px-3 py-2 text-white transition hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50"
             >
               Volver al acceso de clientes
             </button>
 
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => router.push("/menu")}
-              className="alento-ui-control mt-2 min-h-11 w-full text-white/85 transition hover:text-white disabled:opacity-50"
-            >
-              Volver al menú
-            </button>
           </form>
         )}
       </div>

@@ -869,3 +869,5 @@ Acceso de prueba Home 2: público por URL directa desde 2026-11-29 por autorizac
 ## Acceso de clientes por WhatsApp — 2026-11-29
 
 Actualización visual aprobada de `/login`: ingreso sin contraseña mediante WhatsApp, CTA amarillo y beneficios claros; botón Iniciar como colaborador conservado, fondo administrable e icono original. Ver `docs/AUTH_ROLES_AND_PUBLIC_APP.md`. Sin cambios en contratos de autenticación. Validación productiva pendiente.
+
+Ajuste visual aprobado del acceso de colaboradores: campos con iconos y control mostrar/ocultar contraseña, botón amarillo con borde rojo, retorno a acceso de clientes. Se elimina Volver al menú de ambos modos de `/login` y se conserva navegación inferior. Sin cambios de autenticación. Ver `docs/AUTH_ROLES_AND_PUBLIC_APP.md`.
