@@ -1102,3 +1102,6 @@ Ajuste comercial del Centro Push (2026-11-29): creación manual limitada a clien
 ## Autorización contextual Push — 2026-11-29
 
 Consentimiento comercial separado de avisos operativos; autorización desde seguimiento firmado y confirmación, control en perfil, exclusión de dispositivos staff en campañas, origen y métricas por dispositivo, deduplicación de hitos de pedido. Migración aditiva `20261129230000_order_push_consent`; realizar backup previo, verificar CI y `prisma migrate deploy` durante el arranque. Se conservan suscripciones y claves VAPID; no se presumen permisos comerciales antiguos. Ver `docs/PUSH_NOTIFICATIONS.md`. Validación productiva pendiente.
+
+
+Depuración selectiva Push disponible mediante `npm run push:cleanup-legacy` (diagnóstico sin escritura). Aplicación manual con backup y huella de confirmación, después de migración de consentimiento. Conserva permisos internos, clientes con entrega aceptada, pedidos activos/vinculados e historial. No ejecutada en producción. Ver `docs/PUSH_NOTIFICATIONS.md`.
