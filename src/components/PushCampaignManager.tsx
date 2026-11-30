@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import ActionConfirmModal from "@/components/ActionConfirmModal";
 import StaffPushDeviceControl from "@/components/StaffPushDeviceControl";
 import { canChangeCampaignArchive, defaultPushPath, isCustomerPushAudience, isPushCampaignAudience, normalizePushAction, PUSH_CAMPAIGN_AUDIENCES, pushCampaignStatus, type PushActionType, type PushAudience, type PushCampaignAudience } from "@/lib/pushCampaigns";
-import { ArchiveRestore, Trash2, BellRing, CheckCircle2, ChevronLeft, ChevronRight, Eye, History, LayoutDashboard, RefreshCcw, Send, Smartphone, UploadCloud, Users, X } from "lucide-react";
+import { ArchiveRestore, Trash2, Bike, Info, Monitor, UserRoundCheck, UserRoundPlus, BellRing, CheckCircle2, ChevronLeft, ChevronRight, Eye, History, LayoutDashboard, RefreshCcw, Send, Smartphone, UploadCloud, Users, X } from "lucide-react";
 
 type Campaign = {
   id: string; title: string; subtitle: string | null; body: string; imageUrl: string | null;
@@ -39,6 +39,13 @@ const campaignAudienceOptions = PUSH_CAMPAIGN_AUDIENCES.map((id) => ({
   id,
   label: audienceOptions.find((option) => option.id === id)?.label ?? id,
 }));
+const campaignAudienceDetails = {
+  CUSTOMERS: { Icon: Users, description: "Dispositivos de clientes que autorizaron promociones." },
+  CUSTOMERS_LINKED: { Icon: UserRoundCheck, description: "Dispositivos asociados a un cliente registrado." },
+  CUSTOMERS_UNLINKED: { Icon: UserRoundPlus, description: "Dispositivos con permiso comercial, sin cliente identificado." },
+  DRIVERS: { Icon: Bike, description: "Dispositivos autorizados del equipo de reparto y despacho." },
+} satisfies Record<PushCampaignAudience, { Icon: typeof Users; description: string }>;
+
 const ALENTO_PUSH_ICON = "https://storage.googleapis.com/glide-prod.appspot.com/uploads-v2/ka91FhewP8WCQ2jD9VzF/pub/esHVvv9U23OXjH5ATQqA.png";
 const tabs = [{ id: "summary", label: "Resumen", Icon: LayoutDashboard }, { id: "create", label: "Crear campaña", Icon: Send }, { id: "audiences", label: "Audiencias", Icon: Users }, { id: "history", label: "Historial", Icon: History }] as const;
 const card = "alento-card min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5";
@@ -164,6 +171,74 @@ function Pager({ page, total, size, onChange }: { page: number; total: number; s
   </div>;
 }
 
+function AudienceOverview({ data, onAudience, loading }: { data: Center | null; onAudience: (id: string) => void; loading: boolean }) {
+  const summary = data?.summary;
+  const commercial = data?.counts.CUSTOMERS;
+  const number = (value: number | undefined) => value == null ? "—" : value.toLocaleString("es-CO");
+  const breakdown = [
+    { label: "Clientes identificados únicos", value: summary?.linkedCustomers, description: "Clientes distintos con permiso comercial.", Icon: UserRoundCheck },
+    { label: "Móviles y tabletas", value: summary?.mobileCount, description: "Dispositivos móviles con permiso comercial.", Icon: Smartphone },
+    { label: "Computadores", value: summary?.desktopCount, description: "Dispositivos de escritorio con permiso comercial.", Icon: Monitor },
+    { label: "Sin permiso comercial", value: summary?.customerAlertsCount, description: "Suscripciones que no reciben promociones.", Icon: BellRing },
+  ];
+  return (
+    <section className={card} aria-labelledby="campaign-audience-heading" aria-busy={loading}>
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-neutral-950 text-[#ffcc00]"><Users size={22} aria-hidden="true" /></span>
+        <div className="min-w-0">
+          <h2 id="campaign-audience-heading" className="alento-ui-title text-neutral-950">Audiencias de campañas</h2>
+          <p className="alento-ui-body mt-1 text-neutral-600">Conoce a quién puedes enviar promociones o incentivos de reparto.</p>
+        </div>
+      </div>
+      <div className="mt-4 overflow-hidden rounded-xl border border-neutral-200">
+        <h3 className="alento-ui-control flex items-center gap-2 bg-red-50 px-3 py-2 text-neutral-900"><Send size={16} className="text-[var(--brand-red)]" aria-hidden="true" /> Audiencias disponibles para campañas</h3>
+        <div className="divide-y divide-neutral-100">
+          {campaignAudienceOptions.map(({ id, label }) => {
+            const { Icon, description } = campaignAudienceDetails[id];
+            return (
+              <button key={id} type="button" disabled={loading || !data} onClick={() => onAudience(id)} className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--brand-red)] disabled:opacity-60">
+                <span className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[var(--brand-red)] " + (id === "DRIVERS" || id === "CUSTOMERS_LINKED" ? "bg-[#ffcc00]/20" : "bg-red-50")}><Icon size={20} aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="alento-ui-control block text-neutral-950">{label}</span>
+                  <span className="alento-ui-body mt-0.5 block leading-snug text-neutral-600">{description}</span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className="alento-ui-status block tabular-nums text-neutral-950">{number(data?.counts[id])}</span>
+                  <span className="alento-ui-micro block text-neutral-600">dispositivos</span>
+                </span>
+                <ChevronRight size={17} className="shrink-0 text-[var(--brand-red)]" aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {commercial === 0 && !loading && <p className="alento-ui-body mt-3 rounded-xl border border-[#ffcc00]/40 bg-[#ffcc00]/10 p-3 text-neutral-800">Aún no tienes dispositivos de clientes autorizados para promociones. Se incorporarán cuando acepten el permiso comercial.</p>}
+      <div className="mt-4 overflow-hidden rounded-xl border border-neutral-200">
+        <h3 className="alento-ui-control flex items-center gap-2 bg-neutral-950 px-3 py-2 text-white"><Info size={16} className="text-[#ffcc00]" aria-hidden="true" /> Cómo se compone la audiencia</h3>
+        <div className="grid grid-cols-1 gap-2 p-2 sm:grid-cols-2">
+          {breakdown.map(({ label, value, description, Icon }, index) => (
+            <div key={label} className="min-w-0 rounded-lg border border-neutral-200 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className={"flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--brand-red)] " + (index % 2 ? "bg-[#ffcc00]/20" : "bg-red-50")}><Icon size={18} aria-hidden="true" /></span>
+                <b className="alento-ui-status tabular-nums text-neutral-950">{number(value)}</b>
+              </div>
+              <p className="alento-ui-control mt-2 text-neutral-950">{label}</p>
+              <p className="alento-ui-body mt-1 leading-snug text-neutral-600">{description}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="alento-ui-body mt-3 flex items-start gap-2 rounded-xl bg-[#ffcc00]/15 p-3 leading-snug text-neutral-800">
+        <Info size={18} className="mt-0.5 shrink-0 text-neutral-900" aria-hidden="true" />
+        <div className="space-y-1">
+          <p>El total de clientes incluye vinculados y sin vincular; no se suman nuevamente. Un cliente puede tener varios dispositivos.</p>
+          <p>Las promociones requieren autorización expresa y excluyen dispositivos internos. El tipo de dispositivo se estima por navegador y algunos pueden quedar sin clasificar.</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function CampaignTable({ rows, onDetail, onArchive, busy = false }: { rows: Campaign[]; onDetail: (row: Campaign) => void; onArchive?: (row: Campaign) => void; busy?: boolean }) {
   return <div className="overflow-x-auto"><table className="w-full min-w-[660px] text-left text-sm">
     <thead className="bg-neutral-100 text-xs text-neutral-600"><tr>{["Campaña", "Audiencia", "Estado", "Objetivo", "Aceptados", "Fallos", "Aperturas", ...(onArchive ? ["Acciones"] : [])].map((label) => <th key={label} scope="col" className="px-3 py-3 font-bold">{label}</th>)}</tr></thead>
@@ -280,7 +355,7 @@ export default function PushCampaignManager() {
     setAudience(value); setActionValue(actionType === "SECTION" ? sectionsFor(value)[0].value : defaultPushPath(value)); setConfirmedCount(null);
   }
   function openTab(value: Tab) { if (!inFlight.current) { setTab(value); setDetail(null); } }
-  function openAudience(value: string) { setDeviceAudience(value); setPage(1); openTab("audiences"); }
+  function openAudience(value: string) { setDeviceAudience(value); setQ(""); setPlatform(""); setBrowser(""); setPage(1); openTab("audiences"); }
   function advance() {
     setError("");
     if (!audience) return;
@@ -357,13 +432,13 @@ export default function PushCampaignManager() {
     {notice && <p role="status" className="rounded-xl border border-neutral-200 bg-white p-3 text-sm text-neutral-800">{notice}</p>}
     {data && data.legacyCount > 0 && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Hay {data.legacyCount} registros históricos pendientes de integración. El alcance se vuelve a verificar antes del envío.</p>}
     {tab === "summary" && <>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{[{label:"Campañas", value:summary?.campaigns, Icon:Send, accent:"text-red-600"}, {label:"Envíos aceptados", value:summary?.accepted, Icon:CheckCircle2, accent:"text-amber-600"}, {label:"Aperturas", value:summary?.opened, Icon:Eye, accent:"text-emerald-700"}, {label:"Suscripciones únicas", value:summary?.uniqueCount, Icon:Users, accent:"text-neutral-600"}].map(({label,value,Icon,accent}) => <div key={label} className={card}><Icon size={24} className={accent} /><p className="mt-2 text-sm font-bold text-neutral-600">{label}</p><b className="text-3xl tabular-nums">{value ?? "—"}</b></div>)}</div>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(300px,1fr)]"><section className={card}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-black">Campañas recientes</h2><button type="button" className={secondary} onClick={() => openTab("history")}>Ver historial</button></div><CampaignTable rows={data?.recent ?? []} onDetail={setDetail} /><p className="mt-3 text-xs text-neutral-500">Aceptados no equivale a leídos. Aperturas registradas al tocar la notificación.</p></section><aside className="space-y-3"><section className={card}><h2 className="mb-3 text-lg font-black">Audiencias de campañas</h2>{PUSH_CAMPAIGN_AUDIENCES.map((id) => <button key={id} type="button" className="flex w-full items-center justify-between gap-2 border-b border-neutral-100 py-3 text-left text-sm last:border-0" onClick={() => openAudience(id)}><span>{audienceLabel(id)}</span><b>{data?.counts[id] ?? "—"} <span className="text-red-600">→</span></b></button>)}<div className="mt-3 grid grid-cols-2 gap-2 text-xs text-neutral-600"><span>Clientes vinculados únicos <b className="block text-lg text-neutral-900">{summary?.linkedCustomers ?? "—"}</b></span><span>Móviles comerciales <b className="block text-lg text-neutral-900">{summary?.mobileCount ?? "—"}</b></span><span>PC comerciales <b className="block text-lg text-neutral-900">{summary?.desktopCount ?? "—"}</b></span><span>Sin permiso comercial <b className="block text-lg text-neutral-900">{summary?.customerAlertsCount ?? "—"}</b></span></div><p className="mt-2 text-xs text-neutral-500">Solo promociones autorizadas, sin dispositivos internos. Tipo de dispositivo estimado por navegador. Los registros sin permiso comercial no reciben campañas.</p></section></aside></div>
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">{[{label:"Campañas", value:summary?.campaigns, Icon:Send, accent:"text-red-600"}, {label:"Envíos aceptados", value:summary?.accepted, Icon:CheckCircle2, accent:"text-amber-600"}, {label:"Aperturas", value:summary?.opened, Icon:Eye, accent:"text-emerald-700"}, {label:"Suscripciones registradas", value:summary?.uniqueCount, Icon:Users, accent:"text-neutral-600"}].map(({label,value,Icon,accent}) => <div key={label} className={card}><Icon size={24} className={accent} /><p className="mt-2 text-sm font-bold text-neutral-600">{label}</p><b className="text-3xl tabular-nums">{value ?? "—"}</b></div>)}</div>
+      <div className="grid items-start gap-4 2xl:grid-cols-[minmax(0,1.35fr)_minmax(440px,1fr)]"><section className={card}><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-black">Campañas recientes</h2><button type="button" className={secondary} onClick={() => openTab("history")}>Ver historial</button></div><CampaignTable rows={data?.recent ?? []} onDetail={setDetail} /><p className="mt-3 text-xs text-neutral-500">Aceptados no equivale a leídos. Aperturas registradas al tocar la notificación.</p></section><AudienceOverview data={data} loading={loading} onAudience={openAudience}/></div>
       <section className={card}><div className="flex items-center gap-3"><Smartphone size={23} /><div><h2 className="font-bold">Estado del canal Web Push</h2><p className="text-sm text-neutral-600">{data?.configured ? "Configuración disponible. Usa una prueba para verificar recepción." : "Configuración no confirmada."}</p></div></div></section>
     </>}
     {tab === "create" && <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)]"><section className={card}><h2 className="text-xl font-black">Crear campaña</h2><div className="my-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{["Audiencia","Contenido","Vista previa","Confirmar"].map((label,i) => <div key={label} className={"rounded-xl p-2 text-center text-xs font-bold " + (step === i+1 ? "bg-[#ffcc00] text-neutral-950" : "bg-neutral-100 text-neutral-600")}>{i+1}. {label}</div>)}</div>
       <fieldset disabled={sending} className="grid gap-4">
-      {step === 1 && <><p className="text-sm text-neutral-600">Selecciona clientes para incentivar ventas o domiciliarios para comunicar incentivos. El alcance cuenta suscripciones, no personas.</p><div className="grid gap-2 sm:grid-cols-2">{campaignAudienceOptions.map(({id,label}) => <button key={id} type="button" aria-pressed={audience === id} onClick={() => chooseAudience(id)} className={"rounded-xl border p-3 text-left " + (audience === id ? "border-red-600 bg-red-50" : "border-neutral-200 bg-white")}><span className="block font-bold">{label}</span><span className="text-sm text-neutral-600">{data?.counts[id] ?? "—"} suscripciones</span></button>)}</div></>}
+      {step === 1 && <><p className="text-sm text-neutral-600">Selecciona clientes para incentivar ventas o domiciliarios para comunicar incentivos. El alcance cuenta suscripciones, no personas.</p><div className="grid gap-2 sm:grid-cols-2">{campaignAudienceOptions.map(({id,label}) => <button key={id} type="button" aria-pressed={audience === id} onClick={() => chooseAudience(id)} className={"rounded-xl border p-3 text-left " + (audience === id ? "border-red-600 bg-red-50" : "border-neutral-200 bg-white")}><span className="alento-ui-control block text-neutral-950">{label}</span><span className="alento-ui-body mt-1 block text-neutral-600">{campaignAudienceDetails[id].description}</span><span className="alento-ui-status mt-2 block tabular-nums text-neutral-950">{data?.counts[id]?.toLocaleString("es-CO") ?? "—"} <span className="alento-ui-label text-neutral-600">dispositivos</span></span></button>)}</div></>}
       {step === 2 && <><label className="text-sm font-bold">Título · {title.length}/20<input value={title} maxLength={20} onChange={(e)=>setTitle(e.target.value)} className={input} placeholder="Escribe un título" /></label><label className="text-sm font-bold">Subtítulo · {subtitle.length}/30<input value={subtitle} maxLength={30} onChange={(e)=>setSubtitle(e.target.value)} className={input} placeholder="Opcional" /></label><label className="text-sm font-bold">Mensaje · {body.length}/240<textarea value={body} maxLength={240} onChange={(e)=>setBody(e.target.value)} className={input+" min-h-28"} placeholder="Escribe tu mensaje…" /></label><div><p className="text-sm font-bold">Imagen opcional</p><input type="file" ref={fileRef} accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e)=>{ const file=e.target.files?.[0]; if(file) void uploadImage(file); }} /><div className="mt-2 flex flex-wrap gap-2"><button type="button" className={secondary} disabled={uploading} onClick={()=>fileRef.current?.click()}><UploadCloud size={18}/>{uploading?"Cargando…":imageUrl?"Cambiar imagen":"Seleccionar imagen"}</button>{imageUrl && <button type="button" className={secondary} onClick={()=>setImageUrl("")}><X size={16}/>Quitar</button>}</div></div>
       <label className="text-sm font-bold">Al tocar, abrir<select className={input} value={actionType} onChange={(e)=>{ const type=e.target.value as PushActionType; setActionType(type); if(audience) setActionValue(type==="SECTION"?sectionsFor(audience)[0].value:type==="APP"?defaultPushPath(audience):""); }}><option value="APP">Aplicación</option><option value="SECTION">Sección</option><option value="WEB">Web</option><option value="NONE">Nada</option></select></label>
       {actionType==="SECTION" && audience && <label className="text-sm font-bold">Sección<select className={input} value={actionValue} onChange={(e)=>setActionValue(e.target.value)}>{sectionsFor(audience).map(({value,label})=><option key={value} value={value}>{label}</option>)}</select></label>}{actionType==="WEB" && <label className="text-sm font-bold">Dirección web<input className={input} value={actionValue} onChange={(e)=>setActionValue(e.target.value)} placeholder="https://…" /></label>}</>}
