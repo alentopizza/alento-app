@@ -467,3 +467,5 @@ CI final de cierre: `40605413080` — 10 archivos / 51 tests, cero drift y build
 ### Reapertura de caja
 
 `CASH_SESSION_REOPENED` registra actor ADMIN, entidad `CASH_REGISTER_SESSION`, snapshot anterior del cierre, estado posterior y motivo. Se escribe en la misma transacción que reabre la sesión del día.
+
+Archivo reversible de campañas Push: acciones `PUSH_CAMPAIGN_ARCHIVED` y `PUSH_CAMPAIGN_RESTORED` auditadas; campañas archivadas fuera de métricas comerciales y resumen, recuperables desde Historial. Migración aditiva `20261130010000_push_campaign_archive`. Conserva historial, aperturas, suscripciones y avisos operativos. Ver `docs/PUSH_NOTIFICATIONS.md`.

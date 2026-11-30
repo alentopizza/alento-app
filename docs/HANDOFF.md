@@ -884,3 +884,5 @@ Consentimiento comercial separado de avisos operativos; autorización desde segu
 
 
 Depuración selectiva Push disponible mediante `npm run push:cleanup-legacy` (diagnóstico sin escritura). Aplicación manual con backup y huella de confirmación, después de migración de consentimiento. Conserva permisos internos, clientes con entrega aceptada, pedidos activos/vinculados e historial. No ejecutada en producción. Ver `docs/PUSH_NOTIFICATIONS.md`.
+
+Archivo reversible de campañas Push: acciones `PUSH_CAMPAIGN_ARCHIVED` y `PUSH_CAMPAIGN_RESTORED` auditadas; campañas archivadas fuera de métricas comerciales y resumen, recuperables desde Historial. Migración aditiva `20261130010000_push_campaign_archive`. Conserva historial, aperturas, suscripciones y avisos operativos. Ver `docs/PUSH_NOTIFICATIONS.md`.

@@ -10,6 +10,7 @@ import {
 } from "@/lib/driverPush";
 import {
   isPushActionType,
+  campaignArchiveWhere,
   isPushAudience,
   isPushCampaignAudience,
   normalizePushAction,
@@ -58,6 +59,7 @@ export async function GET(request: NextRequest) {
 
   const [campaignRows, subscriptions, customerSubscriptions, staffCount, commercialCount, totalCount] = await Promise.all([
     prisma.pushCampaign.findMany({
+      where: campaignArchiveWhere(),
       orderBy: { createdAt: "desc" },
       take: 100,
       include: {
@@ -166,6 +168,7 @@ async function centerData(request: NextRequest) {
   const period = params.get("period");
   const days = period === "7" ? 7 : period === "30" ? 30 : period === "90" ? 90 : 0;
   const campaignWhere: Prisma.PushCampaignWhereInput = {
+    ...campaignArchiveWhere(params.get("archive")),
     ...(isPushAudience(historyAudience) ? { audience: historyAudience } : {}),
     ...(days ? { createdAt: { gte: new Date(Date.now() - days * 86400000) } } : {}),
   };
@@ -174,12 +177,12 @@ async function centerData(request: NextRequest) {
     prisma.driverPushSubscription.count({ where: allWhere }),
     prisma.driverPushSubscription.count({ where: deviceWhere }),
     prisma.pushCampaign.count({ where: campaignWhere }),
-    prisma.pushCampaign.aggregate({ _count: { _all: true }, _sum: { webTargetCount: true, webDeliveredCount: true, failedCount: true } }),
+    prisma.pushCampaign.aggregate({ where: campaignArchiveWhere(), _count: { _all: true }, _sum: { webTargetCount: true, webDeliveredCount: true, failedCount: true } }),
     prisma.pushCampaign.findMany({ where: campaignWhere, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (historyPage - 1) * 10, take: 10, include: { _count: { select: { opens: { where: { channel: "WEB" } } } } } }),
-    prisma.pushCampaign.findMany({ orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5, include: { _count: { select: { opens: { where: { channel: "WEB" } } } } } }),
+    prisma.pushCampaign.findMany({ where: campaignArchiveWhere(), orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 5, include: { _count: { select: { opens: { where: { channel: "WEB" } } } } } }),
     prisma.driverPushSubscription.findMany({ where: deviceWhere, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: (page - 1) * size, take: size, select: { id: true, userAgent: true, lastSuccessAt: true, createdAt: true, updatedAt: true, staffOptIn: true, customerOptIn: true, marketingOptIn: true, marketingConsentAt: true, customerIdentitySource: true, staffDevice: true, _count: { select: { orderSubscriptions: true } }, user: { select: { id: true, name: true, roles: true, active: true } }, customer: { select: { id: true, name: true, phone: true } } } }),
     prisma.customerPushSubscription.count(),
-    prisma.pushCampaignOpen.count({ where: { channel: "WEB" } }),
+    prisma.pushCampaignOpen.count({ where: { channel: "WEB", campaign: campaignArchiveWhere() } }),
     prisma.driverPushSubscription.groupBy({ by: ["customerId"], where: { ...commercialWhere, customerId: { not: null } } }),
     prisma.driverPushSubscription.count({ where: { AND: [commercialWhere, mobileWhere] } }),
     prisma.driverPushSubscription.count({ where: { AND: [commercialWhere, desktopWhere] } }),

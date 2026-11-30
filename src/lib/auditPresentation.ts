@@ -1,4 +1,6 @@
 const ACTION_LABELS: Record<string, string> = {
+  PUSH_CAMPAIGN_ARCHIVED: "Campaña retirada de métricas",
+  PUSH_CAMPAIGN_RESTORED: "Campaña restaurada",
   USER_CREATED: "Usuario creado",
   USER_UPDATED: "Usuario actualizado",
   ORDER_CANCELED: "Pedido cancelado",
@@ -34,6 +36,7 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const ENTITY_LABELS: Record<string, string> = {
+  PUSH_CAMPAIGN: "Campaña Push",
   USER: "Usuario",
   ORDER: "Pedido",
   PAYMENT: "Pago",
@@ -86,6 +89,9 @@ const VALUE_LABELS: Record<string, string> = {
 };
 
 const DETAIL_KEY_LABELS: Record<string, string> = {
+  archivedAt: "Fecha de archivo",
+  archivedById: "ID de quien archivó",
+  archivedByName: "Archivada por",
   status: "Estado",
   deliveryTravelMode: "Modo de entrega",
   deliveredAt: "Fecha de entrega",

@@ -154,3 +154,14 @@ export function pushCampaignStatus(status: string, target: number, accepted: num
   if (accepted > 0) return "SENT";
   return "FAILED";
 }
+
+// Archivo separado del estado de entrega; las métricas consultan campañas no archivadas.
+export function campaignArchiveWhere(filter: string | null = "ACTIVE"): Prisma.PushCampaignWhereInput {
+  if (filter === "ALL") return {};
+  if (filter === "ARCHIVED") return { archivedAt: { not: null } };
+  return { archivedAt: null };
+}
+
+export function canChangeCampaignArchive(status: string) {
+  return ["DRAFT", "SENT", "FAILED", "PARTIAL", "NO_RECIPIENTS"].includes(status);
+}

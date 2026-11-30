@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import ActionConfirmModal from "@/components/ActionConfirmModal";
 import StaffPushDeviceControl from "@/components/StaffPushDeviceControl";
-import { defaultPushPath, isCustomerPushAudience, isPushCampaignAudience, normalizePushAction, PUSH_CAMPAIGN_AUDIENCES, pushCampaignStatus, type PushActionType, type PushAudience, type PushCampaignAudience } from "@/lib/pushCampaigns";
-import { BellRing, CheckCircle2, ChevronLeft, ChevronRight, Eye, History, LayoutDashboard, RefreshCcw, Send, Smartphone, UploadCloud, Users, X } from "lucide-react";
+import { canChangeCampaignArchive, defaultPushPath, isCustomerPushAudience, isPushCampaignAudience, normalizePushAction, PUSH_CAMPAIGN_AUDIENCES, pushCampaignStatus, type PushActionType, type PushAudience, type PushCampaignAudience } from "@/lib/pushCampaigns";
+import { ArchiveRestore, Trash2, BellRing, CheckCircle2, ChevronLeft, ChevronRight, Eye, History, LayoutDashboard, RefreshCcw, Send, Smartphone, UploadCloud, Users, X } from "lucide-react";
 
 type Campaign = {
   id: string; title: string; subtitle: string | null; body: string; imageUrl: string | null;
   audience: string; actionType: string; actionValue: string | null; status: string; createdByName: string;
   webTargetCount: number; webDeliveredCount: number; failedCount: number; openedCount: number; sentAt: string | null; createdAt: string;
+  archivedAt: string | null; archivedByName: string | null;
 };
 type Device = {
   id: string; userAgent: string | null; lastSuccessAt: string | null; createdAt: string; updatedAt: string;
@@ -162,12 +164,13 @@ function Pager({ page, total, size, onChange }: { page: number; total: number; s
   </div>;
 }
 
-function CampaignTable({ rows, onDetail }: { rows: Campaign[]; onDetail: (row: Campaign) => void }) {
+function CampaignTable({ rows, onDetail, onArchive, busy = false }: { rows: Campaign[]; onDetail: (row: Campaign) => void; onArchive?: (row: Campaign) => void; busy?: boolean }) {
   return <div className="overflow-x-auto"><table className="w-full min-w-[660px] text-left text-sm">
-    <thead className="bg-neutral-100 text-xs text-neutral-600"><tr>{["Campaña", "Audiencia", "Estado", "Objetivo", "Aceptados", "Fallos", "Aperturas"].map((label) => <th key={label} scope="col" className="px-3 py-3 font-bold">{label}</th>)}</tr></thead>
+    <thead className="bg-neutral-100 text-xs text-neutral-600"><tr>{["Campaña", "Audiencia", "Estado", "Objetivo", "Aceptados", "Fallos", "Aperturas", ...(onArchive ? ["Acciones"] : [])].map((label) => <th key={label} scope="col" className="px-3 py-3 font-bold">{label}</th>)}</tr></thead>
     <tbody>{rows.map((row) => <tr key={row.id} className="border-b border-neutral-100 last:border-0">
       <td className="px-3 py-3"><button type="button" onClick={() => onDetail(row)} className="text-left font-bold text-neutral-900 hover:underline">{row.title}</button><p className="mt-1 text-xs text-neutral-500">{moneylessDate(row.sentAt || row.createdAt)}</p></td>
-      <td className="px-3 py-3">{audienceLabel(row.audience)}</td><td className="px-3 py-3"><Status campaign={row} /></td><td className="px-3 py-3 tabular-nums">{row.webTargetCount}</td><td className="px-3 py-3 tabular-nums">{row.webDeliveredCount}</td><td className="px-3 py-3 tabular-nums">{row.failedCount}</td><td className="px-3 py-3 tabular-nums">{row.openedCount}{row.webDeliveredCount > 0 ? " · " + Math.round(100 * row.openedCount / row.webDeliveredCount) + "%" : ""}</td>
+      <td className="px-3 py-3">{audienceLabel(row.audience)}</td><td className="px-3 py-3"><Status campaign={row} />{row.archivedAt && <p className="alento-ui-label mt-1 text-neutral-600">Archivada</p>}</td><td className="px-3 py-3 tabular-nums">{row.webTargetCount}</td><td className="px-3 py-3 tabular-nums">{row.webDeliveredCount}</td><td className="px-3 py-3 tabular-nums">{row.failedCount}</td><td className="px-3 py-3 tabular-nums">{row.openedCount}{row.webDeliveredCount > 0 ? " · " + Math.round(100 * row.openedCount / row.webDeliveredCount) + "%" : ""}</td>
+      {onArchive && <td className="px-3 py-3"><button type="button" disabled={busy || !canChangeCampaignArchive(row.status)} onClick={() => onArchive(row)} className={secondary + (row.archivedAt ? "" : " !text-red-700")} aria-label={(row.archivedAt ? "Restaurar " : "Retirar de métricas ") + row.title}>{row.archivedAt ? <ArchiveRestore size={16}/> : <Trash2 size={16}/>}<span className="whitespace-nowrap">{row.archivedAt ? "Restaurar" : "Retirar"}</span></button></td>}
     </tr>)}</tbody>
   </table>{!rows.length && <p className="py-8 text-center text-sm text-neutral-500">No hay campañas para mostrar.</p>}</div>;
 }
@@ -188,6 +191,10 @@ export default function PushCampaignManager() {
   const [historyAudience, setHistoryAudience] = useState("ALL");
   const [period, setPeriod] = useState("ALL");
   const [historyPage, setHistoryPage] = useState(1);
+  const [archive, setArchive] = useState("ACTIVE");
+  const [archiveTarget, setArchiveTarget] = useState<Campaign | null>(null);
+  const [archiving, setArchiving] = useState(false);
+  const archiveLock = useRef(false);
   const [detail, setDetail] = useState<Campaign | null>(null);
   const [step, setStep] = useState(1);
   const [audience, setAudience] = useState<PushCampaignAudience | "">("");
@@ -210,7 +217,7 @@ export default function PushCampaignManager() {
     const timer = window.setTimeout(async () => {
       setLoading(true);
       try {
-        const params = new URLSearchParams({ view: "center", deviceAudience, q, platform, browser, page: String(page), size: String(size), historyAudience, period, historyPage: String(historyPage) });
+        const params = new URLSearchParams({ view: "center", deviceAudience, q, platform, browser, page: String(page), size: String(size), historyAudience, period, archive, historyPage: String(historyPage) });
         const response = await fetch("/api/push-campaigns?" + params, { cache: "no-store", signal: controller.signal });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "No fue posible cargar el centro Push.");
@@ -220,7 +227,7 @@ export default function PushCampaignManager() {
       } finally { if (!controller.signal.aborted) setLoading(false); }
     }, 180);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [deviceAudience, q, platform, browser, page, size, historyAudience, period, historyPage, revision]);
+  }, [deviceAudience, q, platform, browser, page, size, historyAudience, period, archive, historyPage, revision]);
 
   async function uploadImage(file: File) {
     setUploading(true);
@@ -298,9 +305,25 @@ export default function PushCampaignManager() {
       }
       const delivery = result.delivery;
       setNotice("Resultado: " + delivery.delivered + " de " + delivery.targeted + " aceptadas · " + delivery.failed + " fallos. La aceptación no confirma lectura.");
-      setTitle(""); setSubtitle(""); setBody(""); setImageUrl(""); setAudience(""); setActionType("APP"); setActionValue(""); setConfirmedCount(null); setStep(1); setHistoryPage(1); setHistoryAudience("ALL"); setPeriod("ALL"); setTab("history"); load();
+      setTitle(""); setSubtitle(""); setBody(""); setImageUrl(""); setAudience(""); setActionType("APP"); setActionValue(""); setConfirmedCount(null); setStep(1); setHistoryPage(1); setHistoryAudience("ALL"); setPeriod("ALL"); setArchive("ACTIVE"); setTab("history"); load();
     } catch (err) { setError(err instanceof Error ? err.message : "No fue posible enviar. Revisa el historial antes de repetir."); }
     finally { inFlight.current = false; setSending(false); }
+  }
+  async function confirmArchive() {
+    if (!archiveTarget || archiveLock.current || inFlight.current) return;
+    const target = archiveTarget;
+    const archived = !target.archivedAt;
+    archiveLock.current = true; setArchiving(true); setError(""); setNotice("");
+    try {
+      const response = await fetch("/api/push-campaigns/" + encodeURIComponent(target.id) + "/archive", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ archived }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "No fue posible actualizar la campaña.");
+      setNotice(archived ? "Campaña retirada de las métricas. Puedes restaurarla desde Archivadas." : "Campaña restaurada. Sus resultados vuelven a las métricas.");
+      setArchiveTarget(null); setDetail(null); setHistoryPage(1); setLoading(true); load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Revisa el historial antes de repetir la acción.");
+      setArchiveTarget(null); load();
+    } finally { archiveLock.current = false; setArchiving(false); }
   }
   const preview = <div className={card}><h2 className="mb-3 text-lg font-black">Vista previa</h2><div className="rounded-2xl bg-neutral-950 p-4 text-white">
     <div className="flex items-center gap-2">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={ALENTO_PUSH_ICON} alt="Alentó Pizza" className="h-9 w-9 rounded-lg object-contain" /><span className="text-xs text-white/70">Alentó Pizza · ahora</span></div>
@@ -349,7 +372,19 @@ export default function PushCampaignManager() {
       <div className="flex flex-wrap items-center justify-between gap-2"><button type="button" disabled={step===1||sending} className={secondary} onClick={()=>setStep(n=>n-1)}><ChevronLeft size={17}/>Anterior</button>{step<4?<button type="button" className={primary} disabled={loading||!data?.configured||!audience||count===0||(step===2&&(!title.trim()||!body.trim()||uploading))} onClick={advance}>Continuar <ChevronRight size={17}/></button>:<button type="button" className={primary} disabled={loading||sending||!data?.configured||confirmedCount!==count||count===0} onClick={()=>void sendCampaign()}><Send size={17}/>{sending?"Enviando…":"Confirmar y enviar"}</button>}</div></fieldset></section><aside className="space-y-3">{preview}{step>=3 && <StaffPushDeviceControl onChanged={load} preview={{title,subtitle,body,imageUrl}}/>}</aside></div>}
     {tab==="audiences" && <section className={card}><h2 className="text-xl font-black">Suscripciones registradas</h2><p className="mt-1 text-sm text-neutral-600">Una fila por suscripción Web Push. No son instalaciones confirmadas ni clientes únicos.</p><div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-5"><label className="text-xs font-bold">Audiencia<select className={input} value={deviceAudience} onChange={(e)=>{setDeviceAudience(e.target.value);setPage(1);}}><option value="ALL">Todas las suscripciones</option><option value="ORDER_ONLY">Sin permiso comercial</option>{audienceOptions.map(({id,label})=><option key={id} value={id}>{label}</option>)}</select></label><label className="text-xs font-bold">Nombre o teléfono<input className={input} value={q} onChange={(e)=>{setQ(e.target.value);setPage(1);}} placeholder="Buscar…"/></label><label className="text-xs font-bold">Plataforma<select className={input} value={platform} onChange={(e)=>{setPlatform(e.target.value);setPage(1);}}>{["","Android","iPhone","iPad","Windows","Macintosh"].map(v=><option key={v} value={v}>{v||"Todas"}</option>)}</select></label><label className="text-xs font-bold">Navegador (agente)<input className={input} value={browser} onChange={(e)=>{setBrowser(e.target.value);setPage(1);}} placeholder="Chrome, Safari…"/></label><label className="text-xs font-bold">Por página<select className={input} value={size} onChange={(e)=>{setSize(Number(e.target.value));setPage(1);}}>{[10,25,50].map(v=><option key={v}>{v}</option>)}</select></label></div>
       <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[690px] text-left text-sm"><thead className="bg-neutral-100 text-xs text-neutral-600"><tr>{["Identidad","Audiencia / permisos","Dispositivo","Registro","Último aceptado"].map(label=><th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead><tbody>{data?.devices.map(d=><tr key={d.id} className="border-b border-neutral-100"><td className="p-3"><b>{d.customerOptIn?(d.customer?.name||"Cliente sin vincular"):(d.user?.name||"Colaborador")}</b>{d.customerOptIn&&d.customer?.phone&&<p className="text-xs text-neutral-500">{d.customer.phone}</p>}{d.staffOptIn&&d.user?.active&&d.customerOptIn&&<p className="text-xs text-neutral-500">{d.user.name}</p>}</td><td className="p-3">{d.customerOptIn&&<><p>{d.customerIdentitySource==="TRACKING"?"Vinculado por pedido":d.customerIdentitySource==="ACCOUNT"?"Cuenta verificada":d.customerIdentitySource==="LEGACY"?"Vinculación histórica":"Sin vincular"}</p><p className="text-xs text-neutral-600">{d.marketingOptIn&&!d.staffDevice&&!d.staffOptIn&&!d.user?"Promociones autorizadas":"Sin campañas comerciales"}</p>{d.marketingConsentAt&&<p className="text-xs text-neutral-500">Autorización: {moneylessDate(d.marketingConsentAt)}</p>}{d._count.orderSubscriptions>0&&<p className="text-xs text-neutral-500">{d._count.orderSubscriptions} pedido(s) vinculado(s)</p>}</>}{d.staffDevice&&<p className="text-xs font-semibold">Dispositivo interno</p>}{d.staffOptIn&&d.user?.active&&<p className="text-xs">{d.user.roles.join(", ")}</p>}</td><td className="p-3">{deviceLabel(d.userAgent)}</td><td className="p-3">{moneylessDate(d.createdAt)}</td><td className="p-3">{d.lastSuccessAt?moneylessDate(d.lastSuccessAt):"Sin confirmar"}</td></tr>)}</tbody></table>{!loading&&!data?.devices.length&&<p className="py-8 text-center text-sm text-neutral-500">No se encontraron suscripciones.</p>}</div><Pager page={page} total={data?.deviceCount??0} size={size} onChange={setPage}/><details className="mt-4 rounded-xl border border-neutral-200 p-3"><summary className="cursor-pointer text-sm font-bold">Diagnóstico del dispositivo actual</summary><div className="mt-3"><StaffPushDeviceControl onChanged={load}/></div></details></section>}
-    {tab==="history" && <section className={card}><h2 className="text-xl font-black">Historial de campañas</h2><div className="my-4 grid gap-3 sm:grid-cols-2"><label className="text-sm font-bold">Audiencia<select className={input} value={historyAudience} onChange={(e)=>{setHistoryAudience(e.target.value);setHistoryPage(1);}}><option value="ALL">Todas</option>{audienceOptions.map(({id,label})=><option key={id} value={id}>{label}</option>)}</select></label><label className="text-sm font-bold">Periodo<select className={input} value={period} onChange={(e)=>{setPeriod(e.target.value);setHistoryPage(1);}}><option value="ALL">Todo el historial</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option></select></label></div><CampaignTable rows={data?.history??[]} onDetail={setDetail}/><Pager page={historyPage} total={data?.historyCount??0} size={10} onChange={setHistoryPage}/><p className="mt-3 text-xs text-neutral-500">Aperturas registradas por suscripción, no personas. Los errores son resultados de envío, no confirmaciones de lectura.</p></section>}
-    {detail && <section className={card} aria-label="Detalle de campaña"><div className="flex flex-wrap justify-between gap-3"><h2 className="text-xl font-black">{detail.title}</h2><button type="button" className={secondary} onClick={()=>setDetail(null)}><X size={17}/>Cerrar detalle</button></div><p className="mt-2"><Status campaign={detail}/></p><p className="mt-2 break-words text-sm">{[detail.subtitle,detail.body].filter(Boolean).join(" · ")}</p><p className="mt-2 break-words text-sm text-neutral-600">{audienceLabel(detail.audience)} · {detail.createdByName} · {moneylessDate(detail.sentAt||detail.createdAt)}</p><p className="mt-2 break-words text-sm">Destino: {detail.actionValue||"Sin destino"}</p><p className="mt-2 text-sm">Objetivo {detail.webTargetCount} · Aceptados {detail.webDeliveredCount} · Fallos {detail.failedCount} · Aperturas {detail.openedCount}</p><p className="mt-2 text-xs text-neutral-500">El historial anterior no contiene desglose individual de causas de fallo.</p></section>}
+    {tab==="history" && <section className={card}><h2 className="text-xl font-black">Historial de campañas</h2><div className="my-4 grid gap-3 sm:grid-cols-3"><label className="text-sm font-bold">Audiencia<select className={input} value={historyAudience} onChange={(e)=>{setHistoryAudience(e.target.value);setHistoryPage(1);}}><option value="ALL">Todas</option>{audienceOptions.map(({id,label})=><option key={id} value={id}>{label}</option>)}</select></label><label className="text-sm font-bold">Periodo<select className={input} value={period} onChange={(e)=>{setPeriod(e.target.value);setHistoryPage(1);}}><option value="ALL">Todo el historial</option><option value="7">Últimos 7 días</option><option value="30">Últimos 30 días</option><option value="90">Últimos 90 días</option></select></label><label className="alento-ui-label">Estado de archivo<select className={input} value={archive} onChange={(e)=>{setArchive(e.target.value);setHistoryPage(1);setDetail(null);setLoading(true);}}><option value="ACTIVE">Activas</option><option value="ARCHIVED">Archivadas</option><option value="ALL">Todas</option></select></label></div><CampaignTable rows={data?.history??[]} onDetail={setDetail} onArchive={setArchiveTarget} busy={loading||sending||archiving}/><Pager page={historyPage} total={data?.historyCount??0} size={10} onChange={setHistoryPage}/><p className="mt-3 text-xs text-neutral-500">Aperturas registradas por suscripción, no personas. Los errores son resultados de envío, no confirmaciones de lectura.</p></section>}
+    {detail && <section className={card} aria-label="Detalle de campaña"><div className="flex flex-wrap justify-between gap-3"><h2 className="text-xl font-black">{detail.title}</h2><button type="button" className={secondary} onClick={()=>setDetail(null)}><X size={17}/>Cerrar detalle</button></div><p className="mt-2"><Status campaign={detail}/></p>{detail.archivedAt && <p className="alento-ui-body mt-2 text-neutral-600">Archivada por {detail.archivedByName || "administración"} · {moneylessDate(detail.archivedAt)}. Excluida de métricas.</p>}<p className="mt-2 break-words text-sm">{[detail.subtitle,detail.body].filter(Boolean).join(" · ")}</p><p className="mt-2 break-words text-sm text-neutral-600">{audienceLabel(detail.audience)} · {detail.createdByName} · {moneylessDate(detail.sentAt||detail.createdAt)}</p><p className="mt-2 break-words text-sm">Destino: {detail.actionValue||"Sin destino"}</p><p className="mt-2 text-sm">Objetivo {detail.webTargetCount} · Aceptados {detail.webDeliveredCount} · Fallos {detail.failedCount} · Aperturas {detail.openedCount}</p><p className="mt-2 text-xs text-neutral-500">El historial anterior no contiene desglose individual de causas de fallo.</p></section>}
+    {archiveTarget && <ActionConfirmModal
+      variant={archiveTarget.archivedAt ? "warning" : "danger"}
+      eyebrow="Historial de campañas"
+      title={archiveTarget.archivedAt ? "¿Restaurar esta campaña?" : "¿Retirar esta campaña de las métricas?"}
+      description={archiveTarget.archivedAt ? "Sus resultados volverán al resumen comercial. No se enviará otra notificación." : "Se excluirán sus resultados del resumen comercial. La campaña quedará archivada y podrás restaurarla."}
+      detail={archiveTarget.title + " · " + archiveTarget.webDeliveredCount + " aceptados · " + archiveTarget.openedCount + " aperturas"}
+      confirmLabel={archiveTarget.archivedAt ? "Restaurar campaña" : "Eliminar de las métricas"}
+      cancelLabel="Cancelar"
+      busy={archiving}
+      onConfirm={() => void confirmArchive()}
+      onClose={() => { if (!archiveLock.current) setArchiveTarget(null); }}
+    />}
   </div>;
 }

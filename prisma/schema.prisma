@@ -278,7 +278,11 @@ model PushCampaign {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
   opens                 PushCampaignOpen[]
+  archivedAt            DateTime?
+  archivedById          Int?
+  archivedByName        String?
 
+  @@index([archivedAt, createdAt])
   @@index([createdAt])
   @@index([status, createdAt])
 }
