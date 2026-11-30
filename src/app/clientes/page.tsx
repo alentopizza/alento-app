@@ -20,6 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import ActionConfirmModal from "@/components/ActionConfirmModal";
+import { customerCommercialSegment, customerDaysSince, type MarketingSegment } from "@/lib/customerCommercialSegment";
 import { orderCode } from "@/lib/orderCode";
 import { presentOrderItemConfiguration } from "@/lib/orderPresentation";
 import { fulfillmentLabel, statusLabel, type FulfillmentType, type OrderStatus } from "@/lib/orderWorkflow";
@@ -90,7 +91,7 @@ type CustomerDetail = Customer & {
   orders: CustomerOrder[];
 };
 
-type CustomerStatusFilter = "ALL" | "Nuevo" | "Activo" | "Frecuente" | "Por recuperar" | "Sin compras";
+type CustomerStatusFilter = MarketingSegment;
 
 type ImportPreviewRow = {
   rowNumber: number;
@@ -156,32 +157,18 @@ function purchaseLabel(count: number) {
   return `${count} ${count === 1 ? "compra" : "compras"}`;
 }
 
-function daysSince(value: string | null) {
-  if (!value) return null;
-  return Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 86400000));
-}
+const daysSince = customerDaysSince;
 
 function customerSignal(metrics: CustomerMetrics) {
-  if (metrics.purchaseCount === 0) {
-    return { label: "Sin compras", tone: "bg-violet-50 text-violet-700 border-violet-200" };
-  }
-
-  const inactiveDays = daysSince(metrics.lastOrderAt);
-  if (metrics.purchaseCount === 1) {
-    return { label: "Nuevo", tone: "bg-sky-50 text-sky-700 border-sky-200" };
-  }
-
-  const expected = metrics.frequencyDays ?? 30;
-  const rescueThreshold = Math.max(21, Math.round(expected * 1.6));
-  if (inactiveDays !== null && inactiveDays > rescueThreshold) {
-    return { label: "Por recuperar", tone: "bg-rose-50 text-rose-700 border-rose-200" };
-  }
-
-  if (metrics.purchaseCount >= 4) {
-    return { label: "Frecuente", tone: "bg-emerald-50 text-emerald-700 border-emerald-200" };
-  }
-
-  return { label: "Activo", tone: "bg-amber-50 text-amber-700 border-amber-200" };
+  const label = customerCommercialSegment(metrics);
+  const tones = {
+    "Sin compras": "bg-violet-50 text-violet-700 border-violet-200",
+    "Nuevo": "bg-sky-50 text-sky-700 border-sky-200",
+    "Por recuperar": "bg-rose-50 text-rose-700 border-rose-200",
+    "Frecuente": "bg-emerald-50 text-emerald-700 border-emerald-200",
+    "Activo": "bg-amber-50 text-amber-700 border-amber-200",
+  };
+  return { label, tone: tones[label] };
 }
 
 function customerFilterTone(status: CustomerStatusFilter, active: boolean) {

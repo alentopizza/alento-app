@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { customerFrequencyDays } from "@/lib/customerCommercialSegment";
 import { sendCustomerContactWebhook } from "@/lib/customerContactWebhook";
 
 function normalizePhone(value: string) {
@@ -72,16 +73,7 @@ export async function GET(request: NextRequest) {
     const averageTicket = purchaseCount > 0 ? totalSpent / purchaseCount : 0;
     const firstOrderAt = purchaseCount > 0 ? orders[0].createdAt : null;
     const lastOrderAt = purchaseCount > 0 ? orders[purchaseCount - 1].createdAt : null;
-    const frequencyDays = purchaseCount > 1 && firstOrderAt && lastOrderAt
-      ? Math.max(
-          1,
-          Math.round(
-            (lastOrderAt.getTime() - firstOrderAt.getTime())
-            / 86400000
-            / (purchaseCount - 1),
-          ),
-        )
-      : null;
+    const frequencyDays = customerFrequencyDays(purchaseCount, firstOrderAt, lastOrderAt);
 
     return {
       ...customer,

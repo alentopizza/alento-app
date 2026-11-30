@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import PushCampaignManager from "@/components/PushCampaignManager";
+import WhatsAppMarketingManager from "@/components/WhatsAppMarketingManager";
+import { BellRing, MessageCircle, Workflow } from "lucide-react";
 
 type TemplateConfig = {
   id: string;
@@ -21,43 +23,24 @@ type TemplateConfig = {
   delayMinutes?: number;
 };
 
-type NotificationArea = "PUSH" | "WHATSAPP";
+type NotificationArea = "PUSH" | "CAMPAIGNS" | "WHATSAPP";
 
-function NotificationAreaTabs({
-  value,
-  onChange,
-}: {
-  value: NotificationArea;
-  onChange: (value: NotificationArea) => void;
-}) {
-  return (
-    <div className="flex w-fit rounded-2xl border border-neutral-200 bg-white p-1 shadow-sm">
-      <button
-        type="button"
-        onClick={() => onChange("PUSH")}
-        className={
-          "rounded-xl px-4 py-2.5 text-[11px] font-black transition " +
-          (value === "PUSH"
-            ? "bg-neutral-950 text-white"
-            : "text-neutral-500 hover:bg-neutral-50")
-        }
-      >
-        Push PWA
-      </button>
-      <button
-        type="button"
-        onClick={() => onChange("WHATSAPP")}
-        className={
-          "rounded-xl px-4 py-2.5 text-[11px] font-black transition " +
-          (value === "WHATSAPP"
-            ? "bg-neutral-950 text-white"
-            : "text-neutral-500 hover:bg-neutral-50")
-        }
-      >
-        Automatizaciones WhatsApp
-      </button>
-    </div>
-  );
+function NotificationAreaTabs({ value, onChange }: { value: NotificationArea; onChange: (value: NotificationArea) => void }) {
+  const options = [
+    { id: "PUSH", label: "Push PWA", Icon: BellRing },
+    { id: "CAMPAIGNS", label: "Campañas WhatsApp", Icon: MessageCircle },
+    { id: "WHATSAPP", label: "Automatizaciones WhatsApp", Icon: Workflow },
+  ] as const;
+  return <div className="space-y-3">
+    <header className="rounded-2xl bg-[linear-gradient(110deg,#111,#171717_58%,#641018)] px-5 py-4 text-white">
+      <p className="text-xs font-bold uppercase tracking-wider text-[#ffcc00]">Alentó Pizza</p>
+      <h1 className="text-2xl font-black">Marketing y comunicaciones</h1>
+      <p className="mt-1 text-sm text-white/85">Campañas, recuperación de clientes y avisos automáticos.</p>
+    </header>
+    <nav aria-label="Canales de comunicación" className="flex flex-wrap gap-1 rounded-2xl border border-neutral-200 bg-white p-1.5">
+      {options.map(({id,label,Icon}) => <button key={id} type="button" onClick={() => onChange(id)} aria-current={value===id?"page":undefined} className={"alento-ui-control flex min-h-11 items-center gap-2 rounded-xl px-4 py-2 " + (value===id?"bg-[#ffcc00] text-neutral-950":"text-neutral-700 hover:bg-neutral-100")}><Icon size={18} aria-hidden="true"/>{label}</button>)}
+    </nav>
+  </div>;
 }
 
 type Filter = "ALL" | "CUSTOMER" | "DRIVER" | "ACTIVE" | "INACTIVE";
@@ -134,7 +117,7 @@ function needsImage(template: TemplateConfig) {
 
 function TemplateImage({ template }: { template: TemplateConfig }) {
   return (
-    <div className="aspect-video overflow-hidden rounded-[18px] border border-neutral-200 bg-[#f5f4f1]">
+    <div className={(needsImage(template) ? "aspect-video " : "min-h-32 ") + "overflow-hidden rounded-[18px] border border-neutral-200 bg-[#f5f4f1]"}>
       {template.headerImageUrl ? (
         <img src={template.headerImageUrl} alt={template.title} className="h-full w-full object-contain" />
       ) : needsImage(template) ? (
@@ -143,9 +126,9 @@ function TemplateImage({ template }: { template: TemplateConfig }) {
           <span className="text-[10px] font-bold uppercase tracking-[.08em]">Sin imagen</span>
         </div>
       ) : (
-        <div className="flex h-full flex-col items-center justify-center gap-2 bg-[linear-gradient(145deg,#fafafa,#f3f3f3)] text-neutral-500">
+        <div className="flex min-h-32 flex-col items-center justify-center gap-2 bg-[#fafafa] p-3 text-neutral-700">
           <span className="rounded-full bg-white px-3 py-1.5 text-[11px] font-bold uppercase tracking-[.08em] shadow-sm ring-1 ring-neutral-200">Solo texto</span>
-          <span className="text-[11px] font-semibold text-neutral-400">No requiere encabezado multimedia</span>
+          <p className="alento-ui-body text-center text-neutral-700">{eventDescription[template.event] ?? "Notificación automática de texto."}</p>
         </div>
       )}
     </div>
@@ -289,6 +272,8 @@ export default function NotificationsPage() {
     { id: "INACTIVE", label: "Inactivas", count: templates.length - activeCount },
   ];
 
+  if (area === "CAMPAIGNS") return <main className="min-h-screen space-y-4 p-4 lg:p-5"><NotificationAreaTabs value={area} onChange={setArea}/><WhatsAppMarketingManager/></main>;
+
   if (area === "PUSH") {
     return (
       <main className="min-h-screen p-4 lg:p-5">
@@ -308,8 +293,8 @@ export default function NotificationsPage() {
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div>
               <p className="text-[11px] font-bold uppercase tracking-[.2em] text-white/40">Automatización</p>
-              <h1 className="mt-1 text-[28px] font-black tracking-[-.04em]">Notificaciones WhatsApp</h1>
-              <p className="mt-1.5 text-[12px] text-white/55">Consulta la configuración aprobada en Meta, activa cada flujo y administra su imagen desde Alentó.</p>
+              <h2 className="mt-1 text-2xl font-black tracking-[-.04em]">Automatizaciones WhatsApp</h2>
+              <p className="alento-ui-body mt-1.5 text-white/85">Administra los avisos automáticos de pedidos y reseñas, separados de las campañas comerciales.</p>
             </div>
             <div className="flex items-center gap-2">
               <div className="rounded-2xl border border-white/10 bg-white/[.055] px-4 py-2 text-center">
@@ -353,7 +338,7 @@ export default function NotificationsPage() {
           ) : visibleTemplates.length === 0 ? (
             <div className="mt-5 rounded-2xl border border-dashed border-neutral-200 py-16 text-center text-sm text-neutral-400">No hay plantillas con estos filtros.</div>
           ) : (
-            <div className="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+            <div className="mt-4 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
               {visibleTemplates.map((template) => (
                 <article key={template.id}
                   onClick={() => setSelectedId(template.id)}

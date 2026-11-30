@@ -1000,3 +1000,20 @@ model OrderPushEvent {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   @@id([orderId, milestone])
 }
+
+// Borradores comerciales. No representan plantillas aprobadas por Meta.
+model WhatsAppMarketingTemplate {
+  id String @id @default(cuid())
+  name String @unique
+  title String
+  segment String
+  language String
+  body String
+  headerType String @default("NONE")
+  footer String @default("")
+  buttonLabel String @default("")
+  buttonUrl String @default("")
+  createdById Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
