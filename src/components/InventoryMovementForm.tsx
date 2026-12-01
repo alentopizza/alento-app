@@ -8,7 +8,7 @@ type Item={id:number;name:string;unit:string;category:string;balance:string};
 type Purchase={supplier:string;paymentMethod:string|null;paidAt:string|null};
 type Expense={id:number;amount:string;category:string;subcategory:string|null;note:string|null;occurredAt:string};
 type Props={
-  tab:"PURCHASE"|"COUNT";items:Item[];itemId:string;onItemChange:(id:string)=>void;
+  tab:"PURCHASE"|"COUNT";initialKind?:"COUNT"|"OUT";items:Item[];itemId:string;onItemChange:(id:string)=>void;
   purchases:Purchase[];legacyExpenses:Expense[];admin:boolean;cashPaymentAvailable:boolean;busy:boolean;
   save:(payload:Record<string,unknown>,message:string)=>Promise<boolean>;refresh:()=>Promise<boolean>;
 };
@@ -28,9 +28,9 @@ function recentMethod(purchases:Purchase[]){
   return last?.paymentMethod??"Efectivo";
 }
 
-export function InventoryMovementForm({tab,items,itemId,onItemChange,purchases,legacyExpenses,admin,cashPaymentAvailable,busy,save,refresh}:Props){
+export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange,purchases,legacyExpenses,admin,cashPaymentAvailable,busy,save,refresh}:Props){
   const purchase=tab==="PURCHASE";
-  const [kind,setKind]=useState(admin?"COUNT":"OUT");
+  const [kind,setKind]=useState(admin?(initialKind??"COUNT"):"OUT");
   const [quantity,setQuantity]=useState("");
   const [amount,setAmount]=useState("");
   const [payment,setPayment]=useState(()=>recentMethod(purchases));

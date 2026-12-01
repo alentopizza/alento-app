@@ -904,3 +904,6 @@ Revisar docs/INVENTORY.md. Primero validar migración y Quality CI, luego activa
 
 ### Inventario — simplificación operativa (2026-12-01)
 Validar compra rápida de una bebida, registro por pagar, Caja cerrada, conteo y salida manual; ver docs/INVENTORY.md. No requiere migración nueva. Facturas multirreferencia quedan pendientes.
+
+### Inventario — tarjetas de existencias (2026-12-01)
+Tarjetas amplias, estados explícitos y accesos directos a Compra y Salida manual/Conteo existente. Cambio de presentación y preselección de formulario, sin nueva migración ni modificación de reglas. Validación visual y navegación pendientes en producción. Ver docs/INVENTORY.md.
