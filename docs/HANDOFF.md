@@ -907,3 +907,6 @@ Validar compra rápida de una bebida, registro por pagar, Caja cerrada, conteo y
 
 ### Inventario — tarjetas de existencias (2026-12-01)
 Tarjetas amplias, estados explícitos y accesos directos a Compra y Salida manual/Conteo existente. Cambio de presentación y preselección de formulario, sin nueva migración ni modificación de reglas. Validación visual y navegación pendientes en producción. Ver docs/INVENTORY.md.
+
+### Inventario — tarjetas compactas y modales (2026-12-01)
+Reemplaza la presentación amplia previa por cuadrícula de 1 a 4 columnas según ancho útil, indicadores compactos y Nuevo insumo junto a las pestañas. Nuevo insumo, ingreso, salida y conteo usan modales que reutilizan el flujo de guardado y las validaciones existentes. No cambia esquema, API, permisos, descuentos de bebidas ni Caja. Validar Quality CI antes de desplegar manualmente alento-app, y comprobar escritorio/móvil, errores de guardado, cierre, compra de 12 unidades y piloto POS/WEB. Ver docs/INVENTORY.md. Validación productiva pendiente.
