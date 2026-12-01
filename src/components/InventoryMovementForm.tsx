@@ -7,8 +7,9 @@ import { INVENTORY_PAYMENT_METHODS, INVENTORY_UNSPECIFIED, stockQuantity, stockD
 type Item={id:number;name:string;unit:string;category:string;balance:string};
 type Purchase={supplier:string;paymentMethod:string|null;paidAt:string|null};
 type Expense={id:number;amount:string;category:string;subcategory:string|null;note:string|null;occurredAt:string};
+type MovementKind="COUNT"|"OUT";
 type Props={
-  tab:"PURCHASE"|"COUNT";initialKind?:"COUNT"|"OUT";items:Item[];itemId:string;onItemChange:(id:string)=>void;
+  tab:"PURCHASE"|"COUNT";initialKind?:MovementKind;items:Item[];itemId:string;onItemChange:(id:string)=>void;
   purchases:Purchase[];legacyExpenses:Expense[];admin:boolean;cashPaymentAvailable:boolean;busy:boolean;
   save:(payload:Record<string,unknown>,message:string)=>Promise<boolean>;refresh:()=>Promise<boolean>;
 };
@@ -30,7 +31,7 @@ function recentMethod(purchases:Purchase[]){
 
 export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange,purchases,legacyExpenses,admin,cashPaymentAvailable,busy,save,refresh}:Props){
   const purchase=tab==="PURCHASE";
-  const [kind,setKind]=useState(admin?(initialKind??"COUNT"):"OUT");
+  const [kind,setKind]=useState<MovementKind>(admin?(initialKind??"COUNT"):"OUT");
   const [quantity,setQuantity]=useState("");
   const [amount,setAmount]=useState("");
   const [payment,setPayment]=useState(()=>recentMethod(purchases));
@@ -55,7 +56,7 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
   const suppliers=[...new Set(purchases.map(p=>p.supplier).filter(s=>s&&s!==INVENTORY_UNSPECIFIED))].slice(0,20);
   const reasons=action==="COUNT"?countReasons:outReasons;
 
-  function changeKind(next:string){
+  function changeKind(next:MovementKind){
     setKind(next);setQuantity("");setReason("");setLocalError("");
   }
   function bump(delta:number){
