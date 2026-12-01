@@ -64,7 +64,7 @@ function InventoryStockCard({item,busy,onIncome,onOutcome}:{item:Item;busy:boole
       </div>
       <div className="min-w-0 text-right">
         <span className={"inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 alento-ui-label uppercase tracking-wide "+tone}><StatusIcon size={12} className="shrink-0" aria-hidden="true"/>{status}</span>
-        <div className="mt-1"><p className="alento-ui-label uppercase tracking-wide text-neutral-600">Stock mínimo</p><p className="alento-ui-control tabular-nums font-bold text-neutral-800">{qty(item.minimum)} {unitName(item.unit,item.minimum)}</p></div>
+        <div className="mt-1 flex flex-wrap items-baseline justify-end gap-x-1.5 gap-y-0"><span className="alento-ui-label whitespace-nowrap uppercase tracking-wide text-neutral-600">Stock mínimo</span><span className="alento-ui-control whitespace-nowrap tabular-nums font-bold text-neutral-800">{qty(item.minimum)} {unitName(item.unit,item.minimum)}</span></div>
       </div>
     </div>
     <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-neutral-100 pt-2">
