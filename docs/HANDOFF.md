@@ -910,3 +910,6 @@ Tarjetas amplias, estados explícitos y accesos directos a Compra y Salida manua
 
 ### Inventario — tarjetas compactas y modales (2026-12-01)
 Reemplaza la presentación amplia previa por cuadrícula de 1 a 4 columnas según ancho útil, indicadores compactos y Nuevo insumo junto a las pestañas. Nuevo insumo, ingreso, salida y conteo usan modales que reutilizan el flujo de guardado y las validaciones existentes. No cambia esquema, API, permisos, descuentos de bebidas ni Caja. Validar Quality CI antes de desplegar manualmente alento-app, y comprobar escritorio/móvil, errores de guardado, cierre, compra de 12 unidades y piloto POS/WEB. Ver docs/INVENTORY.md. Validación productiva pendiente.
+
+### Inventario — notificaciones flotantes (2026-12-01)
+Se elimina el banner permanente del piloto; las confirmaciones aparecen superpuestas y se cierran automáticamente tras 3 segundos o con X. Errores de formularios permanecen dentro del modal y errores externos se muestran flotantes con cierre manual. Sin cambios operativos ni migración nueva. Validar Quality CI y comportamiento visual antes de cerrar la mejora. Ver docs/INVENTORY.md.
