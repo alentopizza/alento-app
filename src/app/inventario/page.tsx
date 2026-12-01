@@ -2,15 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Boxes, ClipboardCheck, Package, ReceiptText, ArrowLeftRight, RefreshCcw, Plus, Milk, AlertTriangle, CircleCheck, Search, ArrowDownToLine, ArrowUpFromLine, Utensils, X } from "lucide-react";
+import { Boxes, ClipboardCheck, Package, ReceiptText, ArrowLeftRight, RefreshCcw, Plus, Milk, AlertTriangle, CircleCheck, Search, ArrowDownToLine, ArrowUpFromLine, Utensils, X, ShoppingCart, Wallet, CalendarDays, UserRound, FileText } from "lucide-react";
 import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS } from "@/lib/inventoryPolicy";
 import { CASH_EXPENSE_CATEGORIES } from "@/lib/cashExpenseCatalog";
 import { InventoryBeverageLinks, type Beverage } from "@/components/InventoryBeverageLinks";
 import { InventoryMovementForm } from "@/components/InventoryMovementForm";
 
 type Item = { id:number; name:string; category:string; unit:string; balance:string; minimum:string };
-type Purchase = { id:number; item:{name:string;unit:string}; quantity:string; amount:string; packages:number|null; supplier:string; condition:string; invoice:string|null; expiresAt:string|null; receivedAt:string; paidAt:string|null; paymentMethod:string|null; cashExpenseId:number|null };
-type Movement = {id:number; item:{name:string;unit:string}; kind:string; quantity:string; balanceAfter:string; note:string; actorName:string; createdAt:string};
+type Purchase = { id:number; itemId:number; item:{name:string;unit:string}; quantity:string; amount:string; packages:number|null; supplier:string; condition:string; invoice:string|null; expiresAt:string|null; receivedAt:string; paidAt:string|null; paymentMethod:string|null; cashExpenseId:number|null };
+type Movement = {id:number; itemId:number; item:{name:string;unit:string}; kind:string; quantity:string; balanceAfter:string; note:string; actorName:string; createdAt:string};
 type Expense = {id:number; amount:string; category:string; subcategory:string|null; note:string|null; occurredAt:string};
 type InventoryData = { beverages:Beverage[]; items:Item[]; purchases:Purchase[]; movements:Movement[]; legacyExpenses:Expense[]; pendingPurchases:Purchase[]; admin:boolean; cashPaymentAvailable:boolean; pending:number };
 const empty:InventoryData={beverages:[],items:[],purchases:[],movements:[],legacyExpenses:[],pendingPurchases:[],admin:false,cashPaymentAvailable:false,pending:0};
@@ -40,6 +40,14 @@ const inventoryCategoryTone:Record<string,string>={
   Aseo:"border-sky-200 bg-sky-50 text-sky-800",
   "Otros insumos":"border-teal-200 bg-teal-50 text-teal-900",
 };
+function categoryStyle(category:string){
+  return inventoryCategoryTone[category]??"border-neutral-200 bg-neutral-100 text-neutral-700";
+}
+
+function InventoryCategoryBadge({category}:{category:string}){
+  return <span className={"inline-flex max-w-full rounded-md border px-2 py-0.5 alento-ui-label uppercase tracking-wide "+categoryStyle(category)}>{category}</span>;
+}
+
 function InventoryStockCard({item,busy,onIncome,onOutcome}:{item:Item;busy:boolean;onIncome:()=>void;onOutcome:()=>void}){
   const balance=Number(item.balance);
   const low=balance<=Number(item.minimum);
@@ -48,13 +56,13 @@ function InventoryStockCard({item,busy,onIncome,onOutcome}:{item:Item;busy:boole
   const StatusIcon=low?AlertTriangle:CircleCheck;
   const CategoryIcon=item.category==="Bebidas"?Milk:item.category==="Ingredientes"?Utensils:Package;
   const tone=critical?"bg-red-50 text-red-700":low?"bg-amber-50 text-amber-800":"bg-emerald-50 text-emerald-800";
-  const categoryTone=inventoryCategoryTone[item.category]??"border-neutral-200 bg-neutral-100 text-neutral-700";
+  const categoryTone=categoryStyle(item.category);
   return <article className={"flex min-w-0 flex-col rounded-xl border border-neutral-200 border-l-[3px] bg-white p-3 shadow-sm transition-shadow hover:shadow-md "+(critical?"border-l-red-600":low?"border-l-amber-400":"border-l-emerald-500")}>
     <div className="flex min-w-0 items-start gap-2">
       <div className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border "+categoryTone}><CategoryIcon size={19} aria-hidden="true"/></div>
       <div className="min-w-0 flex-1">
         <h3 className="alento-ui-status break-words text-neutral-950">{item.name}</h3>
-        <span className={"mt-1 inline-flex max-w-full rounded-md border px-2 py-0.5 alento-ui-label uppercase tracking-wide "+categoryTone}>{item.category}</span>
+        <div className="mt-1"><InventoryCategoryBadge category={item.category}/></div>
       </div>
     </div>
     <div className="mt-2 flex flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -70,6 +78,77 @@ function InventoryStockCard({item,busy,onIncome,onOutcome}:{item:Item;busy:boole
     <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-neutral-100 pt-2">
       <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-[var(--brand-red)] px-1.5 py-1 alento-ui-control font-bold uppercase tracking-wide text-white hover:brightness-95 disabled:opacity-50" disabled={busy} onClick={onIncome}><ArrowDownToLine size={15} className="shrink-0" aria-hidden="true"/>INGRESO</button>
       <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-neutral-300 px-1.5 py-1 text-center alento-ui-control font-bold uppercase tracking-wide text-neutral-900 hover:bg-neutral-50 disabled:opacity-50" disabled={busy} onClick={onOutcome}><ArrowUpFromLine size={15} className="shrink-0" aria-hidden="true"/>SALIDA</button>
+    </div>
+  </article>;
+}
+
+const historyRow="min-w-0 rounded-xl border border-neutral-200 bg-white p-3";
+const historyTag="inline-flex max-w-full items-center gap-1 rounded-md border px-2 py-0.5 alento-ui-label uppercase";
+const historyLabel="alento-ui-label uppercase text-neutral-500";
+
+function InventoryHistoryPanel({title,subtitle,icon,accent,children}:{title:string;subtitle:string;icon:ReactNode;accent:"red"|"amber";children:ReactNode}){
+  return <section className={"min-w-0 self-start rounded-2xl border border-neutral-200 border-t-[3px] bg-white p-3 shadow-sm sm:p-4 "+(accent==="red"?"border-t-red-600":"border-t-amber-400")}>
+    <div className="flex items-center gap-3 border-b border-neutral-100 pb-3">
+      <div className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl "+(accent==="red"?"bg-red-50 text-red-700":"bg-amber-50 text-amber-800")}>{icon}</div>
+      <div className="min-w-0"><h2 className="alento-ui-status uppercase text-neutral-950">{title}</h2><p className="mt-1 alento-ui-control text-neutral-500">{subtitle}</p></div>
+    </div>
+    <div className="mt-3 space-y-2.5">{children}</div>
+  </section>;
+}
+
+function InventoryHistoryEmpty({loading,icon,title,description}:{loading:boolean;icon:ReactNode;title:string;description:string}){
+  return <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-neutral-50 px-3 py-6 text-center">
+    <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-white text-neutral-400">{icon}</div>
+    <p className="alento-ui-status text-neutral-800">{loading?"Consultando registros…":title}</p>
+    {!loading&&<p className="mt-1 max-w-xs alento-ui-body text-neutral-600">{description}</p>}
+  </div>;
+}
+
+function InventoryPurchaseRecord({purchase:p,category,action}:{purchase:Purchase;category:string;action?:ReactNode}){
+  return <article className={historyRow}>
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="min-w-0 flex-1"><h3 className="alento-ui-status break-words text-neutral-950">{p.item.name}</h3><div className="mt-1"><InventoryCategoryBadge category={category}/></div></div>
+      <div className="min-w-0 text-right"><p className={historyLabel}>Valor de compra</p><p className="alento-ui-status break-words tabular-nums text-neutral-950">{money(p.amount)}</p></div>
+    </div>
+    <div className="mt-3 flex flex-wrap gap-1.5"><span className={historyTag+(p.paidAt?" border-emerald-200 bg-emerald-50 text-emerald-800":" border-amber-200 bg-amber-50 text-amber-900")}>{p.paidAt?"Pagada":"Pendiente de pago"}</span></div>
+    <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg bg-neutral-50 p-2.5">
+      <div className="min-w-0"><dt className={historyLabel}>Cantidad recibida</dt><dd className="mt-0.5 alento-ui-control break-words tabular-nums text-neutral-900">{qty(p.quantity)} {unitName(p.item.unit,p.quantity)}</dd></div>
+      <div className="min-w-0"><dt className={historyLabel}>Costo por {p.item.unit}</dt><dd className="mt-0.5 alento-ui-control break-words tabular-nums text-neutral-900">{money(Number(p.amount)/Number(p.quantity))}</dd></div>
+    </dl>
+    <div className="mt-3 space-y-1.5 border-t border-neutral-100 pt-2.5 alento-ui-body text-neutral-600">
+      <p className="break-words"><span className={historyLabel}>Proveedor: </span>{p.supplier}</p>
+      <p className="flex items-start gap-1.5"><CalendarDays size={15} className="mt-0.5 shrink-0 text-neutral-400" aria-hidden="true"/><span>{date(p.receivedAt)}</span></p>
+      <p className="break-words"><span className={historyLabel}>Recepción: </span>{p.condition}</p>
+      {p.packages!=null&&<p><span className={historyLabel}>Paquetes: </span>{p.packages}</p>}
+      {p.invoice&&<p className="break-words"><span className={historyLabel}>Factura: </span>{p.invoice}</p>}
+      {p.expiresAt&&<p><span className={historyLabel}>Vence: </span>{p.expiresAt.slice(0,10).split("-").reverse().join("/")}</p>}
+      {p.paidAt&&<p className="break-words"><span className={historyLabel}>Pago: </span>{p.paymentMethod??"Sin especificar"}{p.cashExpenseId!=null?" · Salida #"+p.cashExpenseId:""} · {date(p.paidAt)}</p>}
+    </div>
+    {action&&<div className="mt-3 border-t border-neutral-100 pt-3">{action}</div>}
+  </article>;
+}
+
+const movementPresentation:Record<string,{label:string;tone:string}>={
+  COUNT:{label:"Conteo físico",tone:"border-amber-200 bg-amber-50 text-amber-900"},
+  OUT:{label:"Salida manual",tone:"border-neutral-300 bg-neutral-100 text-neutral-800"},
+  SALE:{label:"Venta automática",tone:"border-neutral-300 bg-neutral-100 text-neutral-800"},
+  SALE_RETURN:{label:"Reintegro de pedido",tone:"border-sky-200 bg-sky-50 text-sky-800"},
+  PURCHASE:{label:"Compra",tone:"border-neutral-200 bg-neutral-50 text-neutral-800"},
+};
+
+function InventoryMovementRecord({movement:m,category}:{movement:Movement;category:string}){
+  const delta=Number(m.quantity);
+  const after=Number(m.balanceAfter);
+  const movement=movementPresentation[m.kind]??{label:"Movimiento",tone:"border-neutral-200 bg-neutral-50 text-neutral-700"};
+  return <article className={historyRow}>
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="min-w-0 flex-1"><h3 className="alento-ui-status break-words text-neutral-950">{m.item.name}</h3><div className="mt-2 flex flex-wrap gap-1.5"><InventoryCategoryBadge category={category}/><span className={historyTag+" "+movement.tone}>{movement.label}</span></div></div>
+      <div className="min-w-0 text-right"><p className={historyLabel}>Movimiento</p><p className={"mt-0.5 alento-ui-status break-words tabular-nums "+(delta<0?"text-red-700":delta>0?"text-emerald-700":"text-neutral-700")}>{delta>0?"+":""}{qty(m.quantity)} {unitName(m.item.unit,Math.abs(delta))}</p></div>
+    </div>
+    <div className="mt-3 flex flex-wrap items-baseline justify-between gap-1 rounded-lg bg-neutral-50 px-2.5 py-2"><span className={historyLabel}>Saldo después del movimiento</span><span className={"alento-ui-status break-words tabular-nums "+(after<0?"text-red-700":"text-neutral-900")}>{qty(m.balanceAfter)} {unitName(m.item.unit,after)}</span></div>
+    <div className="mt-2.5 space-y-1.5 border-t border-neutral-100 pt-2.5 alento-ui-body text-neutral-600">
+      {m.note&&<p className="flex items-start gap-2"><FileText size={15} className="mt-0.5 shrink-0 text-neutral-400" aria-hidden="true"/><span className="min-w-0 break-words">{m.note}</span></p>}
+      <div className="flex flex-wrap gap-x-3 gap-y-1"><p className="flex min-w-0 items-start gap-1.5"><UserRound size={15} className="mt-0.5 shrink-0 text-neutral-400" aria-hidden="true"/><span className="min-w-0 break-words">{m.actorName}</span></p><p className="flex items-start gap-1.5"><CalendarDays size={15} className="mt-0.5 shrink-0 text-neutral-400" aria-hidden="true"/><span>{date(m.createdAt)}</span></p></div>
     </div>
   </article>;
 }
@@ -192,6 +271,18 @@ export default function InventoryPage(){
   }
   const methods=<label className="block"><span className={label}>Medio de pago</span><select className={field} value={method} onChange={e=>setMethod(e.target.value)}>{INVENTORY_PAYMENT_METHODS.map(m=><option key={m}>{m}</option>)}</select></label>;
 
+  const categoriesByItem=new Map(data.items.map(i=>[i.id,i.category]));
+  const categoryFor=(id:number)=>categoriesByItem.get(id)??"Sin categoría";
+  const pendingPanel=<InventoryHistoryPanel title="Compras por pagar" subtitle="Todas las compras pendientes" icon={<Wallet size={21} aria-hidden="true"/>} accent="red">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3">
+      <div><p className={historyLabel}>Saldo por pagar</p><p className={"mt-1 alento-ui-title tabular-nums "+(data.pending>0?"text-amber-800":"text-neutral-950")}>{loading?"—":money(data.pending)}</p></div>
+      <span className={historyTag+(data.pendingPurchases.length?" border-amber-200 bg-amber-50 text-amber-900":" border-neutral-200 bg-white text-neutral-600")}>{loading?"—":data.pendingPurchases.length} pendientes</span>
+    </div>
+    {data.pendingPurchases.length>0&&<div className="space-y-2">{methods}{!data.cashPaymentAvailable&&<p className="rounded-lg bg-amber-50 p-2 alento-ui-body text-amber-900">Abre Caja y actualiza para registrar pagos pendientes.</p>}</div>}
+    {data.pendingPurchases.map(p=><InventoryPurchaseRecord key={p.id} purchase={p} category={categoryFor(p.itemId)} action={<button type="button" className={primary+" w-full uppercase"} disabled={busy||loading||!data.cashPaymentAvailable} onClick={()=>{if(window.confirm("¿Confirmar el pago completo de esta compra desde Caja?"))void save({action:"PAY",purchaseId:p.id,method},"Pago registrado en Caja.");}}>Registrar pago</button>}/>)}
+    {!data.pendingPurchases.length&&<InventoryHistoryEmpty loading={loading} icon={<Wallet size={25} aria-hidden="true"/>} title="Sin compras pendientes" description="Las compras que queden por pagar aparecerán aquí."/>}
+  </InventoryHistoryPanel>;
+
   return <main className="min-h-screen w-full min-w-0 space-y-3 p-3 lg:p-4">
     <header className="rounded-2xl bg-[linear-gradient(110deg,#111,#171717_58%,#641018)] px-4 py-3 text-white">
       <p className="text-xs font-bold uppercase tracking-wider text-[#ffcc00]">Alentó Pizza</p>
@@ -234,10 +325,19 @@ export default function InventoryPage(){
       </section>
     </>}
     {(tab==="PURCHASE"||tab==="COUNT")&&<section className={panel+" flex flex-wrap items-center justify-between gap-3"}><div><h2 className="alento-ui-title">{tab==="PURCHASE"?"Registrar compra":"Conteos y salidas"}</h2><p className="alento-ui-body text-neutral-500">{tab==="PURCHASE"?"Recibe mercancía y registra el pago.":"Registra retiros o ajusta el saldo con un conteo físico."}</p></div><div className="flex flex-wrap gap-2">{tab==="PURCHASE"?<button type="button" className={primary} disabled={busy||loading} onClick={()=>openModal("PURCHASE")}><Plus size={16}/>Registrar ingreso</button>:<><button type="button" className={primary} disabled={busy||loading} onClick={()=>openModal("COUNT",undefined,"OUT")}>Registrar salida</button>{data.admin&&<button type="button" className={secondary} disabled={busy||loading} onClick={()=>openModal("COUNT",undefined,"COUNT")}>Conteo físico</button>}</>}</div></section>}
-    {tab==="PURCHASE"&&<section className={panel}><h2 className="alento-ui-title">Compras por pagar</h2>{data.pendingPurchases.length>0&&<><div className="mt-3 max-w-xs">{methods}</div>{!data.cashPaymentAvailable&&<p className="mt-2 alento-ui-body text-amber-800">Abre Caja y actualiza para registrar pagos pendientes.</p>}</>}<div className="mt-3 space-y-2">{data.pendingPurchases.map(p=><div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 p-3"><div><b>{p.item.name} · {money(p.amount)}</b><p className="alento-ui-label text-neutral-500">{p.supplier} · {date(p.receivedAt)}</p></div><button className={primary} disabled={busy||loading||!data.cashPaymentAvailable} onClick={()=>{if(window.confirm("¿Confirmar el pago completo de esta compra desde Caja?"))void save({action:"PAY",purchaseId:p.id,method},"Pago registrado en Caja.");}}>Registrar pago</button></div>)}{!data.pendingPurchases.length&&<p className="alento-ui-body text-neutral-500">Sin compras pendientes.</p>}</div></section>}
-    {tab==="HISTORY"&&<div className="grid gap-3 lg:grid-cols-2">
-      <section className={panel}><h2 className="alento-ui-title">Últimas compras</h2><p className="alento-ui-label text-neutral-500">Hasta 100 registros recientes</p><div className="mt-3 space-y-2">{data.purchases.map(p=><article key={p.id} className="rounded-xl border border-neutral-200 p-3"><div className="flex justify-between gap-2"><b>{p.item.name}</b><b>{money(p.amount)}</b></div><p className="alento-ui-body text-neutral-600">{qty(p.quantity)} {p.item.unit} · {money(Number(p.amount)/Number(p.quantity))} por {p.item.unit}</p><p className="alento-ui-label text-neutral-500">{p.supplier} · {date(p.receivedAt)} · {p.condition}</p><p className="alento-ui-label text-neutral-500">{p.packages? p.packages+" paquetes · ":""}{p.invoice?"Factura "+p.invoice+" · ":""}{p.expiresAt?"Vence "+p.expiresAt.slice(0,10):""}</p><p className={"mt-1 alento-ui-control "+(p.paidAt?"text-emerald-700":"text-amber-700")}>{p.paidAt?"Pagada · "+p.paymentMethod+" · Salida #"+p.cashExpenseId:"Pendiente de pago"}</p></article>)}{!data.purchases.length&&<p className="alento-ui-body text-neutral-500">Sin compras registradas.</p>}</div></section>
-      <section className={panel}><h2 className="alento-ui-title">Movimientos físicos</h2><p className="alento-ui-label text-neutral-500">Hasta 100 registros recientes</p><div className="mt-3 space-y-2">{data.movements.map(m=><article key={m.id} className="rounded-xl border border-neutral-200 p-3"><div className="flex justify-between gap-2"><b>{m.item.name}</b><b className={Number(m.quantity)<0?"text-red-700":"text-neutral-900"}>{Number(m.quantity)>0?"+":""}{qty(m.quantity)} {m.item.unit}</b></div><p className="alento-ui-body">{m.kind==="COUNT"?"Conteo físico":m.kind==="OUT"?"Salida manual":m.kind==="SALE"?"Venta automática":m.kind==="SALE_RETURN"?"Reintegro de pedido":"Compra"} · Saldo {qty(m.balanceAfter)}</p><p className="alento-ui-label text-neutral-500">{m.note} · {m.actorName} · {date(m.createdAt)}</p></article>)}{!data.movements.length&&<p className="alento-ui-body text-neutral-500">Sin movimientos registrados.</p>}</div></section>
+    {tab==="PURCHASE"&&pendingPanel}
+    {tab==="HISTORY"&&<div className="@container">
+      <div className="grid items-start gap-3 @min-[720px]:grid-cols-2 @min-[1200px]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)]">
+        <InventoryHistoryPanel title="Últimas compras" subtitle="Hasta 100 registros recientes" icon={<ShoppingCart size={21} aria-hidden="true"/>} accent="red">
+          {data.purchases.map(p=><InventoryPurchaseRecord key={p.id} purchase={p} category={categoryFor(p.itemId)}/>)}
+          {!data.purchases.length&&<InventoryHistoryEmpty loading={loading} icon={<ShoppingCart size={25} aria-hidden="true"/>} title="Sin compras registradas" description="Las compras que registres aparecerán aquí."/>}
+        </InventoryHistoryPanel>
+        <InventoryHistoryPanel title="Movimientos físicos" subtitle="Hasta 100 registros recientes" icon={<ArrowLeftRight size={21} aria-hidden="true"/>} accent="amber">
+          {data.movements.map(m=><InventoryMovementRecord key={m.id} movement={m} category={categoryFor(m.itemId)}/>)}
+          {!data.movements.length&&<InventoryHistoryEmpty loading={loading} icon={<ClipboardCheck size={25} aria-hidden="true"/>} title="Sin movimientos registrados" description="Aquí podrás consultar entradas, salidas y conteos físicos."/>}
+        </InventoryHistoryPanel>
+        <div className="min-w-0 @min-[720px]:col-span-2 @min-[1200px]:col-span-1">{pendingPanel}</div>
+      </div>
     </div>}
     {modal&&<InventoryDialog key={modal} title={modal==="CREATE"?"Nuevo insumo":modal==="PURCHASE"?"Registrar ingreso":"Salida / ajuste"} description={modal==="CREATE"?"Crea una referencia de inventario.":modal==="PURCHASE"?"Recibe mercancía y registra su pago en una sola operación.":"Registra una salida o compara existencias físicas."} wide={modal!=="CREATE"} busy={busy} error={error} onClose={closeModal}>
       {modal==="CREATE"?<form onSubmit={create} className="grid gap-3 sm:grid-cols-2">
