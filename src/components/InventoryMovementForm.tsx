@@ -12,6 +12,7 @@ type Props={
   tab:"PURCHASE"|"COUNT";initialKind?:MovementKind;items:Item[];itemId:string;onItemChange:(id:string)=>void;
   purchases:Purchase[];legacyExpenses:Expense[];admin:boolean;cashPaymentAvailable:boolean;busy:boolean;
   save:(payload:Record<string,unknown>,message:string)=>Promise<boolean>;refresh:()=>Promise<boolean>;
+  embedded?:boolean;onSuccess?:()=>void;
 };
 const field="min-h-11 w-full min-w-0 rounded-xl border border-neutral-200 bg-white px-3 py-2 alento-ui-control";
 const label="mb-1.5 block alento-ui-label text-neutral-600";
@@ -29,7 +30,7 @@ function recentMethod(purchases:Purchase[]){
   return last?.paymentMethod??"Efectivo";
 }
 
-export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange,purchases,legacyExpenses,admin,cashPaymentAvailable,busy,save,refresh}:Props){
+export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange,purchases,legacyExpenses,admin,cashPaymentAvailable,busy,save,refresh,embedded=false,onSuccess}:Props){
   const purchase=tab==="PURCHASE";
   const [kind,setKind]=useState<MovementKind>(admin?(initialKind??"COUNT"):"OUT");
   const [quantity,setQuantity]=useState("");
@@ -84,15 +85,16 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
     if(await save(payload,purchase?"Compra registrada correctamente.": "Movimiento registrado correctamente.")){
       form.reset();setQuantity("");setAmount("");setExpenseId("");setReason("");setDetails(false);
       if(purchase&&mode!=="CASH")setPayment(recentMethod(purchases));
+      onSuccess?.();
     }
   }
-  return <section className="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5">
-    <div className="flex items-center gap-3">
+  return <section className={embedded?"min-w-0":"rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5"}>
+    {!embedded&&<div className="flex items-center gap-3">
       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-neutral-950 text-[#ffcc00]">{purchase?<ReceiptText size={22}/>:<ClipboardCheck size={22}/>}</div>
       <div><h2 className="alento-ui-title">{purchase?"Registrar compra":"Conteos y salidas"}</h2><p className="alento-ui-body text-neutral-600">{purchase?"Recibe mercancía y registra su pago en una sola operación.":"Compara existencias o registra un retiro con su motivo."}</p></div>
-    </div>
-    <form onSubmit={submit} className="mt-5 grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(300px,0.55fr)]">
-      <fieldset disabled={busy} className="min-w-0 space-y-4">
+    </div>}
+    <form onSubmit={submit} className={(embedded?"":"mt-5 ")+"grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,0.55fr)]"}>
+      <fieldset disabled={busy} className="min-w-0 space-y-3">
         {!purchase&&<div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de movimiento">
           {admin&&<button type="button" disabled={busy} className={chosen(kind==="COUNT")} aria-pressed={kind==="COUNT"} onClick={()=>changeKind("COUNT")}>Conteo físico</button>}
           <button type="button" disabled={busy} className={chosen(kind==="OUT")} aria-pressed={kind==="OUT"} onClick={()=>changeKind("OUT")}>Salida manual</button>
@@ -146,7 +148,7 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
       </fieldset>
       <aside className="min-w-0 self-start rounded-2xl border border-neutral-200 bg-neutral-50 p-4">
         <div className="flex items-center gap-2"><Wallet size={20}/><h3 className="alento-ui-title">{purchase?"Resumen de compra":"Resumen del movimiento"}</h3></div>
-        <div className="mt-4 space-y-4">
+        <div className="mt-3 space-y-3">
           <div><p className={label}>{purchase?"Entrada a inventario":action==="COUNT"?"Diferencia de conteo":"Salida de inventario"}</p><p className={"text-2xl font-extrabold tabular-nums "+(projection&&projection.delta<0?"text-red-700":projection&&projection.delta>0?"text-emerald-700":"text-neutral-900")}>{projection?signed(projection.delta)+" "+unitLabel:"—"}</p></div>
           <div className="flex items-center justify-between gap-2"><span className="alento-ui-body text-neutral-600">Existencia actual</span><strong className="alento-ui-status tabular-nums">{item?qty(Number(item.balance)):"—"}</strong></div>
           <div className="flex items-center justify-between gap-2"><span className="alento-ui-body text-neutral-600">Existencia estimada</span><strong className="alento-ui-status tabular-nums">{projection?qty(projection.after):"—"}</strong></div>
