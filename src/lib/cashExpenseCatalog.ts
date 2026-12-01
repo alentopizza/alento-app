@@ -114,3 +114,7 @@ export function cashExpenseSubcategories(category: string) {
       ?.subcategories ?? []
   );
 }
+
+export function isInventoryExpenseCategory(value: string) {
+  return value.trim().toLocaleLowerCase("es") === "insumos";
+}

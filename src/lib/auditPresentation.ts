@@ -1,4 +1,8 @@
 const ACTION_LABELS: Record<string, string> = {
+  INVENTORY_ITEM_CREATED: "Insumo creado",
+  INVENTORY_MOVEMENT_CREATED: "Movimiento de inventario registrado",
+  INVENTORY_PURCHASE_CREATED: "Compra de inventario registrada",
+  INVENTORY_PURCHASE_PAID: "Compra de inventario pagada",
   PUSH_CAMPAIGN_ARCHIVED: "Campaña retirada de métricas",
   PUSH_CAMPAIGN_RESTORED: "Campaña restaurada",
   USER_CREATED: "Usuario creado",
@@ -36,6 +40,9 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const ENTITY_LABELS: Record<string, string> = {
+  INVENTORY_ITEM: "Insumo",
+  INVENTORY_MOVEMENT: "Movimiento de inventario",
+  INVENTORY_PURCHASE: "Compra de inventario",
   PUSH_CAMPAIGN: "Campaña Push",
   USER: "Usuario",
   ORDER: "Pedido",
@@ -70,6 +77,10 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const VALUE_LABELS: Record<string, string> = {
+  INVENTORY_PURCHASE: "Compra de inventario",
+  COUNT: "Conteo físico",
+  OUT: "Salida de inventario",
+  PURCHASE: "Compra",
   POS: "Punto de venta",
   WEB: "Página web",
   DELIVERY: "Domicilio",
@@ -188,6 +199,7 @@ const DETAIL_KEY_LABELS: Record<string, string> = {
 };
 
 const SOURCE_LABELS: Record<string, string> = {
+  "api/inventario": "Inventario",
   "api/orders": "Pedidos · creación POS",
   "api/orders/[id]": "Pedidos · administración",
   "api/orders/[id]/edit": "Pedidos · edición",

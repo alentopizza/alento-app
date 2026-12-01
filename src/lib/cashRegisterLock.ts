@@ -5,8 +5,8 @@ export const CASH_SESSION_REQUIRED_ERROR = "CASH_SESSION_REQUIRED";
 export const CASH_MOVEMENT_BEFORE_OPEN_ERROR =
   "CASH_MOVEMENT_BEFORE_OPEN";
 
-export async function assertCashDateEditable(value: Date) {
-  const closedSession = await prisma.cashRegisterSession.findFirst({
+export async function assertCashDateEditable(value: Date, db: Pick<typeof prisma, "cashRegisterSession"> = prisma) {
+  const closedSession = await db.cashRegisterSession.findFirst({
     where: {
       status: "CLOSED",
       openedAt: { lte: value },
@@ -19,7 +19,7 @@ export async function assertCashDateEditable(value: Date) {
     throw new Error(CASH_DATE_CLOSED_ERROR);
   }
 
-  const openSession = await prisma.cashRegisterSession.findFirst({
+  const openSession = await db.cashRegisterSession.findFirst({
     where: { status: "OPEN" },
     orderBy: { openedAt: "desc" },
     select: {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isInventoryExpenseCategory } from "@/lib/cashExpenseCatalog";
 import { prisma } from "@/lib/prisma";
 import { requireStaffSession } from "@/lib/auth";
 import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
@@ -52,6 +53,8 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
+
+    if (isInventoryExpenseCategory(category)) return NextResponse.json({ error: "Registra las compras de insumos desde Inventario." }, { status: 409 });
 
     if (category === "Nomina") {
       return NextResponse.json(

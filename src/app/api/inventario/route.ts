@@ -1,0 +1,131 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { requireStaffSession } from "@/lib/auth";
+import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
+import { assertCashDateEditable } from "@/lib/cashRegisterLock";
+import { reportOperationalIncident } from "@/lib/observability";
+import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS, stockKey, stockQuantity, stockDelta, purchaseAmount } from "@/lib/inventoryPolicy";
+
+const clean = (v: unknown, max = 160) => typeof v === "string" ? v.trim().slice(0,max) : "";
+const fail = (error: string, status = 400) => NextResponse.json({error}, {status});
+type Staff = Awaited<ReturnType<typeof requireStaffSession>>;
+class InputError extends Error {}
+function check<T>(fn: () => T): T { try { return fn(); } catch (e) { throw new InputError(e instanceof Error ? e.message : "Dato inválido."); } }
+async function cashPayment(tx: Prisma.TransactionClient, staff: Staff, amount: number, name: string, purchaseId: number, method: string) {
+  if (!INVENTORY_PAYMENT_METHODS.some(m => m === method)) throw new InputError("Selecciona el medio de pago.");
+  // Mismo bloqueo de sesión que utiliza el cierre de Caja; invalida un cierre calculado antes de esta compra.
+  await tx.$executeRaw`LOCK TABLE "CashRegisterSession" IN SHARE ROW EXCLUSIVE MODE`;
+  const now = new Date();
+  let session;
+  try { session = await assertCashDateEditable(now, tx); } catch { throw new InputError("Abre Caja antes de registrar el pago. Si aún no pagaste, registra la compra pendiente."); }
+  const expense = await tx.cashExpense.create({data:{category:"Insumos", subcategory:name, amount, occurredAt:now, note:`Compra de inventario #${purchaseId} · ${method}`, source:"INVENTORY_PURCHASE", planningType:"VARIABLE", createdByName:staff.name}});
+  await tx.cashRegisterSession.update({where:{id:session.id}, data:{updatedAt:now}});
+  await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"CASH_EXPENSE_CREATED",entityType:"CASH_EXPENSE",entityId:expense.id,summary:`Pago de compra de inventario #${purchaseId}`,after:expense,source:"api/inventario"});
+  return {cashExpenseId:expense.id,paidAt:now,paymentMethod:method};
+}
+export async function GET() {
+  let staff: Staff;
+  try { staff = await requireStaffSession(["ADMIN","CASHIER"]); } catch(e) { return fail("Sin acceso.",e instanceof Error && e.message==="FORBIDDEN"?403:401); }
+  const admin = staff.roles.includes("ADMIN");
+  const [items,purchases,movements,legacyExpenses,pendingPurchases] = await Promise.all([
+    prisma.inventoryItem.findMany({orderBy:{name:"asc"}}),
+    prisma.inventoryPurchase.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
+    prisma.inventoryMovement.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
+    admin ? prisma.cashExpense.findMany({where:{source:"MANUAL",category:{in:["Insumos","Otros"]},inventoryPurchase:{is:null}},take:100,orderBy:{occurredAt:"desc"},select:{id:true,amount:true,category:true,subcategory:true,note:true,occurredAt:true}}) : Promise.resolve([]),
+    prisma.inventoryPurchase.findMany({where:{paidAt:null},orderBy:{id:"asc"},include:{item:{select:{name:true,unit:true}}}}),
+  ]);
+  const pending = await prisma.inventoryPurchase.aggregate({where:{paidAt:null},_sum:{amount:true}});
+  return NextResponse.json({items,purchases,movements,legacyExpenses,pendingPurchases,admin,pending:Number(pending._sum.amount??0)});
+}
+export async function POST(request: NextRequest) {
+  let staff: Staff;
+  try { staff = await requireStaffSession(["ADMIN","CASHIER"]); } catch(e) { return fail("Sin acceso.",e instanceof Error && e.message==="FORBIDDEN"?403:401); }
+  let body;
+  try { body = await request.json(); } catch { return fail("Solicitud inválida."); }
+  if (!body || typeof body !== "object") return fail("Solicitud inválida.");
+  const action = clean(body.action);
+  const admin = staff.roles.includes("ADMIN");
+  try {
+    if (action==="CREATE") {
+      if (!admin) return fail("Solo administración puede crear insumos.",403);
+      const name=clean(body.name,80), category=clean(body.category),unit=clean(body.unit);
+      if (!name || !INVENTORY_CATEGORIES.some(c=>c===category) || !INVENTORY_UNITS.some(u=>u===unit)) return fail("Completa nombre, categoría y unidad.");
+      const minimum=check(()=>stockQuantity(body.minimum??0,unit,true));
+      const item=await prisma.$transaction(async tx=>{
+        const created=await tx.inventoryItem.create({data:{name,key:stockKey(name),category,unit,minimum}});
+        await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_ITEM_CREATED",entityType:"INVENTORY_ITEM",entityId:created.id,summary:"Insumo creado: "+name,after:created,source:"api/inventario"});
+        return created;
+      });
+      return NextResponse.json({item});
+    }
+    if (action==="PAY") {
+      const id=Number(body.purchaseId);
+      if (!Number.isInteger(id)||id<=0) return fail("Compra inválida.");
+      await prisma.$transaction(async tx=>{
+        await tx.$queryRaw`SELECT id FROM "InventoryPurchase" WHERE id = ${id} FOR UPDATE`;
+        const purchase=await tx.inventoryPurchase.findUnique({where:{id},include:{item:true}});
+        if (!purchase) throw new InputError("Compra no encontrada.");
+        if (purchase.paidAt) return;
+        const payment=await cashPayment(tx,staff,Number(purchase.amount),purchase.item.name,id,clean(body.method));
+        await tx.inventoryPurchase.update({where:{id},data:payment});
+        await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_PURCHASE_PAID",entityType:"INVENTORY_PURCHASE",entityId:id,after:payment,source:"api/inventario"});
+      });
+      return NextResponse.json({ok:true});
+    }
+    if (!["PURCHASE","COUNT","OUT"].includes(action)) return fail("Acción inválida.");
+    if (action==="COUNT"&&!admin) return fail("Solo administración puede ajustar conteos.",403);
+    const itemId=Number(body.itemId),requestKey=clean(body.requestKey,100);
+    if (!Number.isInteger(itemId)||itemId<=0||!/^[-a-zA-Z0-9]{16,100}$/.test(requestKey)) return fail("Referencia inválida.");
+    const requestHash = createHash("sha256").update(JSON.stringify(body)).digest("hex");
+    await prisma.$transaction(async tx=>{
+      await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id = ${itemId} FOR UPDATE`;
+      const existing=await tx.inventoryMovement.findUnique({where:{requestKey}});
+      if (existing) {
+        if(existing.itemId!==itemId||existing.kind!==action||existing.actorId!==staff.userId||existing.requestHash!==requestHash) throw new InputError("La referencia ya fue utilizada.");
+        return;
+      }
+      const item=await tx.inventoryItem.findUnique({where:{id:itemId}});
+      if(!item) throw new InputError("Insumo no encontrado.");
+      const quantity=check(()=>stockQuantity(body.quantity,item.unit,action==="COUNT"));
+      const {delta,after}=check(()=>stockDelta(action,Number(item.balance),quantity));
+      const note=clean(body.note,500);
+      if (action!=="PURCHASE"&&!note) throw new InputError("Escribe el motivo del movimiento.");
+      await tx.inventoryItem.update({where:{id:itemId},data:{balance:after}});
+      const movement=await tx.inventoryMovement.create({data:{requestKey,requestHash,itemId,kind:action,quantity:delta,balanceAfter:after,note:note||"Recepción de compra",actorId:staff.userId,actorName:staff.name}});
+      if(action==="PURCHASE"){
+        const amount=check(()=>purchaseAmount(body.amount));
+        const supplier=clean(body.supplier),condition=clean(body.condition,300),invoice=clean(body.invoice);
+        const mode=clean(body.mode),method=clean(body.method);
+        if(!supplier||!condition||!["CASH","CREDIT","LEGACY"].includes(mode))throw new InputError("Completa proveedor, estado y forma de pago.");
+        const packages=body.packages==null||body.packages===""?null:Number(body.packages);
+        if(packages!==null&&(!Number.isInteger(packages)||packages<=0||packages>100000))throw new InputError("Número de empaques inválido.");
+        const expiration=clean(body.expiresAt);
+        const expiresAt=expiration?new Date(expiration+"T12:00:00-05:00"):null;
+        if(expiresAt&&(!/^\d{4}-\d{2}-\d{2}$/.test(expiration)||!Number.isFinite(expiresAt.getTime())||expiresAt.toISOString().slice(0,10)!==expiration))throw new InputError("Fecha de vencimiento inválida.");
+        const purchase=await tx.inventoryPurchase.create({data:{itemId,movementId:movement.id,quantity,amount,packages,supplier,condition,invoice:invoice||null,expiresAt}});
+        if(mode==="CASH"){
+          const payment=await cashPayment(tx,staff,amount,item.name,purchase.id,method);
+          await tx.inventoryPurchase.update({where:{id:purchase.id},data:payment});
+        }else if(mode==="LEGACY"){
+          if(!admin)throw new InputError("Solo administración puede vincular gastos anteriores.");
+          const expenseId=Number(body.expenseId);
+          if(!Number.isInteger(expenseId)||expenseId<=0)throw new InputError("Selecciona una salida histórica.");
+          await tx.$queryRaw`SELECT id FROM "CashExpense" WHERE id = ${expenseId} FOR UPDATE`;
+          const expense=await tx.cashExpense.findUnique({where:{id:expenseId},include:{inventoryPurchase:true}});
+          if(!expense||expense.inventoryPurchase||expense.source!=="MANUAL"||!["Otros","Insumos"].includes(expense.category)||Number(expense.amount)!==amount)throw new InputError("La salida histórica no está disponible o su valor no coincide.");
+          await tx.inventoryPurchase.update({where:{id:purchase.id},data:{cashExpenseId:expense.id,paidAt:expense.occurredAt,paymentMethod:"Salida histórica"}});
+        }
+        await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_PURCHASE_CREATED",entityType:"INVENTORY_PURCHASE",entityId:purchase.id,summary:"Compra de "+item.name,after:{...await tx.inventoryPurchase.findUnique({where:{id:purchase.id}}),mode},source:"api/inventario"});
+      }
+      await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_MOVEMENT_CREATED",entityType:"INVENTORY_MOVEMENT",entityId:movement.id,summary:"Movimiento de "+item.name,before:{balance:item.balance},after:movement,source:"api/inventario"});
+    });
+    return NextResponse.json({ok:true});
+  } catch(e) {
+    if(e instanceof InputError)return fail(e.message);
+    if(e instanceof Prisma.PrismaClientKnownRequestError && e.code==="P2002")return fail("La referencia ya existe. Actualiza el inventario antes de repetir.",409);
+    await reportOperationalIncident({level:"ERROR",category:"INVENTORY",code:"INVENTORY_WRITE_FAILED",message:"No fue posible registrar el movimiento de inventario.",source:"api/inventario"});
+    return fail("No se pudo guardar. Verifica el historial antes de intentar nuevamente.",500);
+  }
+}

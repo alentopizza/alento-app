@@ -287,6 +287,7 @@ export async function GET(request: NextRequest) {
           payrollPayment: {
             select: { id: true },
           },
+          inventoryPurchase: { select: { id: true } },
         },
       }),
       prisma.cashLoan.findMany({
@@ -680,6 +681,7 @@ export async function GET(request: NextRequest) {
         ),
         createdByName: expense.createdByName,
         payrollPaymentId: expense.payrollPayment?.id ?? null,
+        inventoryPurchaseId: expense.inventoryPurchase?.id ?? null,
       })),
     });
   } catch (error) {

@@ -17,6 +17,7 @@ import {
   HeartPulse,
   LogOut,
   Menu,
+  Package,
   Settings,
   ShieldCheck,
   Star,
@@ -83,6 +84,12 @@ const items = [
     roles: ["ADMIN", "CASHIER"],
   },
   {
+    href: "/inventario",
+    label: "Inventario",
+    icon: Package,
+    roles: ["ADMIN", "CASHIER"],
+  },
+  {
     href: "/turnos",
     label: "Turnos",
     icon: CalendarClock,
@@ -136,6 +143,7 @@ const MOBILE_SUPERVISION_HREFS = [
   "/pedidos",
   "/cocina",
   "/caja",
+  "/inventario",
   "/usuarios",
   "/auditoria",
   "/salud-sistema",

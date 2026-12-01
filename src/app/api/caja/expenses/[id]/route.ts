@@ -180,6 +180,8 @@ export async function DELETE(
       );
     }
 
+    if (existing.source === "INVENTORY_PURCHASE" || await prisma.inventoryPurchase.findUnique({ where: { cashExpenseId: id }, select: { id: true } })) return NextResponse.json({ error: "Esta salida pertenece a Inventario y no se puede eliminar desde Caja." }, { status: 409 });
+
     await assertCashDateEditable(existing.occurredAt);
 
     if (existing.source === "PAYROLL" && existing.payrollPayment) {

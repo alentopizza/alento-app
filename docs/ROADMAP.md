@@ -14,7 +14,7 @@ Clientes              ✅ CERRADO
 Menú                  ✅ CERRADO
 Autenticación/Roles   🟡 V1 IMPLEMENTADA
 Caja / Nómina         ✅ OPERATIVA / REFUND IMPLEMENTADO, VALIDACIÓN FINAL EN CURSO
-Inventario/Costos     ⏳ FUTURO
+Inventario/Costos     🟡 PRIMERA ETAPA — compras, conteos y salidas manuales; consumo automático pendiente
 Experiencia pública   ✅ EN PRODUCCIÓN / MEJORA CONTINUA
 Reparto               ✅ FLUJO OPERATIVO + GPS + MAPAS IMPLEMENTADOS
 Producción             ✅ ACTIVA / HARDENING CONTINUO

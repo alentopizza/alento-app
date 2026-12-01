@@ -32,6 +32,7 @@ const PAGE_ROLE_RULES: Array<{ prefix: string; roles: string[] }> = [
   { prefix: "/interno/menu", roles: ["ADMIN"] },
   { prefix: "/cupones", roles: ["ADMIN"] },
   { prefix: "/caja", roles: ["ADMIN", "CASHIER"] },
+  { prefix: "/inventario", roles: ["ADMIN", "CASHIER"] },
   { prefix: "/cocina", roles: ["ADMIN", "KITCHEN"] },
   { prefix: "/masa", roles: ["ADMIN", "KITCHEN"] },
   { prefix: "/notificaciones", roles: ["ADMIN"] },
@@ -51,6 +52,7 @@ const PROTECTED_API_PREFIXES = [
   "/api/settings",
   "/api/coupons",
   "/api/caja",
+  "/api/inventario",
   "/api/customers",
   "/api/orders",
   "/api/delivery",
@@ -126,6 +128,7 @@ function apiRoles(pathname: string, method: string): string[] | null {
   if (pathname.startsWith("/api/coupons/")) return ["ADMIN"];
 
   if (pathname.startsWith("/api/cocina/push")) return ["ADMIN", "KITCHEN"];
+  if (pathname.startsWith("/api/inventario")) return ["ADMIN", "CASHIER"];
   if (pathname.startsWith("/api/caja")) return ["ADMIN", "CASHIER"];
   if (pathname.startsWith("/api/customers")) return ["ADMIN", "POS", "CASHIER"];
   if (pathname.startsWith("/api/delivery")) return ["ADMIN", "POS", "CASHIER"];

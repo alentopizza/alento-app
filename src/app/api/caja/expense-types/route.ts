@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStaffSession } from "@/lib/auth";
-import { CASH_EXPENSE_CATEGORIES } from "@/lib/cashExpenseCatalog";
+import { CASH_EXPENSE_CATEGORIES, isInventoryExpenseCategory } from "@/lib/cashExpenseCatalog";
 
 function clean(value: unknown) {
   return typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
@@ -38,12 +38,12 @@ async function catalogResponse() {
   const map = new Map<string, Set<string>>();
 
   for (const item of CASH_EXPENSE_CATEGORIES) {
-    if (item.name === "Nomina") continue;
+    if (item.name === "Nomina" || isInventoryExpenseCategory(item.name)) continue;
     map.set(item.name, new Set(item.subcategories));
   }
 
   for (const item of custom) {
-    if (item.category === "Nomina") continue;
+    if (item.category === "Nomina" || isInventoryExpenseCategory(item.category)) continue;
     const subcategories = map.get(item.category) ?? new Set<string>();
     if (item.subcategory) subcategories.add(item.subcategory);
     map.set(item.category, subcategories);
@@ -106,6 +106,8 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
+
+    if (isInventoryExpenseCategory(category)) return NextResponse.json({ error: "Registra las compras de insumos desde Inventario." }, { status: 409 });
 
     if (category.toLocaleLowerCase("es") === "nomina" ||
         category.toLocaleLowerCase("es") === "nómina") {

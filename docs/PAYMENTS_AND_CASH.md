@@ -555,3 +555,7 @@ Los eventos se escriben dentro de la misma transacción de negocio cuando aplica
 El Audit Log es append-only y solo ADMIN puede consultarlo desde `/auditoria`.
 
 Documento canónico: `docs/AUDIT_LOG.md`.
+
+
+## Compras de insumos desde Inventario
+Desde la primera etapa de Inventario, las compras de insumos se registran en `/inventario`. Las pagadas desde Caja crean una salida vinculada; las pendientes se contabilizan al pagar. Se conserva la categoría Insumos para reportes históricos, se excluye de altas manuales y no se permite eliminar una salida vinculada. Véase `docs/INVENTORY.md`.

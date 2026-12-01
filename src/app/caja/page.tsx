@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   ArrowDownCircle,
   ArrowUpCircle,
@@ -18,7 +19,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { orderCode } from "@/lib/orderCode";
-import { CASH_EXPENSE_CATEGORIES } from "@/lib/cashExpenseCatalog";
+import { CASH_EXPENSE_CATEGORIES, isInventoryExpenseCategory } from "@/lib/cashExpenseCatalog";
 import { CASH_INCOME_CATEGORIES } from "@/lib/cashIncomeCatalog";
 import CashLoansPanel from "@/components/CashLoansPanel";
 import CashRegisterControl from "@/components/CashRegisterControl";
@@ -148,6 +149,7 @@ type ExpenseRow = {
   planningType: ExpensePlanningType;
   createdByName: string;
   payrollPaymentId?: number | null;
+  inventoryPurchaseId?: number | null;
 };
 
 type DriverPayoutOption = {
@@ -526,10 +528,10 @@ export default function CashPage() {
   >("ALL");
   const [expenseQuery, setExpenseQuery] = useState("");
   const [expenseCatalog, setExpenseCatalog] = useState<ExpenseCatalogCategory[]>(
-    CASH_EXPENSE_CATEGORIES.filter((item) => item.name !== "Nomina"),
+    CASH_EXPENSE_CATEGORIES.filter((item) => item.name !== "Nomina" && !isInventoryExpenseCategory(item.name)),
   );
   const [expenseTypeOpen, setExpenseTypeOpen] = useState(false);
-  const [expenseTypeCategory, setExpenseTypeCategory] = useState("Insumos");
+  const [expenseTypeCategory, setExpenseTypeCategory] = useState("Otros");
   const [expenseTypeSubcategory, setExpenseTypeSubcategory] = useState("");
   const [expenseTypeSaving, setExpenseTypeSaving] = useState(false);
   const [expenseTypeMessage, setExpenseTypeMessage] = useState("");
@@ -550,7 +552,7 @@ export default function CashPage() {
   const [incomeDeleteBusy, setIncomeDeleteBusy] = useState(false);
 
   const [expenseOpen, setExpenseOpen] = useState(false);
-  const [expenseCategory, setExpenseCategory] = useState("Insumos");
+  const [expenseCategory, setExpenseCategory] = useState("Otros");
   const [expenseSubcategory, setExpenseSubcategory] = useState("");
   const [expenseDriverId, setExpenseDriverId] = useState<number | null>(null);
   const [driverPayoutOptions, setDriverPayoutOptions] = useState<DriverPayoutOption[]>([]);
@@ -1183,13 +1185,13 @@ export default function CashPage() {
   }
 
   function openExpense() {
-    setExpenseCategory("Insumos");
+    setExpenseCategory("Otros");
     setExpenseSubcategory("");
     setExpenseDriverId(null);
     setDriverPayoutOptions([]);
     setExpenseNote("");
     setExpenseAmount("");
-    setExpensePlanningType(defaultExpensePlanningType("Insumos"));
+    setExpensePlanningType(defaultExpensePlanningType("Otros"));
     setExpenseDate(localDateInput());
     setExpenseTime(localTimeInput());
     setExpenseMessage("");
@@ -1699,7 +1701,7 @@ export default function CashPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setExpenseTypeCategory(expenseCategory || "Insumos");
+                  setExpenseTypeCategory(expenseCategory || "Otros");
                   setExpenseTypeSubcategory("");
                   setExpenseTypeMessage("");
                   setExpenseTypeOpen(true);
@@ -2458,10 +2460,10 @@ export default function CashPage() {
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(expense)}
-                              disabled={!cashOperationsOpen}
+                              disabled={!cashOperationsOpen || Boolean(expense.inventoryPurchaseId) || expense.source === "INVENTORY_PURCHASE"}
                               className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-100 bg-red-50 text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:border-neutral-200 disabled:bg-neutral-100 disabled:text-neutral-300"
                               title={
-                                cashOperationsOpen
+                                expense.inventoryPurchaseId || expense.source === "INVENTORY_PURCHASE" ? "Compra vinculada a Inventario" : cashOperationsOpen
                                   ? "Eliminar salida"
                                   : "Solo se puede eliminar mientras la caja esté abierta"
                               }
@@ -3216,11 +3218,11 @@ export default function CashPage() {
                               <button
                                 type="button"
                                 onClick={() => setDeleteTarget(expense)}
-                                disabled={!cashOperationsOpen}
+                                disabled={!cashOperationsOpen || Boolean(expense.inventoryPurchaseId) || expense.source === "INVENTORY_PURCHASE"}
                                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-100 bg-red-50 text-red-600 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:border-neutral-200 disabled:bg-neutral-100 disabled:text-neutral-300"
                                 title={
-                                  cashOperationsOpen
-                                    ? "Eliminar salida"
+                                expense.inventoryPurchaseId || expense.source === "INVENTORY_PURCHASE" ? "Compra vinculada a Inventario" : cashOperationsOpen
+                                  ? "Eliminar salida"
                                     : "Solo se puede eliminar mientras la caja esté abierta"
                                 }
                                 aria-label={`Eliminar salida ${expense.subcategory || expense.category}`}
@@ -3542,7 +3544,7 @@ export default function CashPage() {
                           setExpenseTypeCategory(event.target.value);
                           setExpenseTypeMessage("");
                         }}
-                        placeholder="Ej. Insumos"
+                        placeholder="Ej. Mantenimiento"
                         className="h-11 w-full rounded-xl border border-neutral-200 bg-white px-3 text-sm font-bold outline-none"
                       />
                       <datalist id="expense-type-categories">
@@ -3566,7 +3568,7 @@ export default function CashPage() {
                         className="h-11 w-full rounded-xl border border-neutral-200 bg-white px-3 text-sm outline-none"
                       />
                       <span className="mt-1 block text-[9px] leading-4 text-neutral-400">
-                        Déjalo vacío si quieres crear una categoría nueva. Si eliges Insumos y escribes Salsa BBQ, quedará disponible para futuras compras.
+                        Las compras de insumos se registran desde Inventario. Aquí puedes crear tipos de gasto operativo.
                       </span>
                     </label>
 
@@ -3675,6 +3677,7 @@ export default function CashPage() {
                 </div>
               </div>
 
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 alento-ui-body text-neutral-800">¿Compraste insumos? <Link className="font-bold underline" href="/inventario">Registra la compra en Inventario.</Link> Caja recibirá el pago automáticamente.</div>
               <div>
                 <label className="mb-1.5 block alento-ui-label uppercase text-neutral-500">
                   Tipo de salida
