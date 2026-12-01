@@ -1,6 +1,6 @@
 # Sistema visual y tipográfico de Alentó
 
-Última actualización: 2026-10-25.
+Última actualización: 2026-12-01.
 
 Este documento es la fuente canónica para tipografía operativa en superficies internas de Alentó App.
 
@@ -261,3 +261,12 @@ Implementación principal:
 - `src/components/StaffStoreStatus.tsx`.
 
 No ampliar el menú móvil por comodidad. Si una tarea administrativa no es de supervisión rápida, debe permanecer en tablet/escritorio salvo una decisión explícita de producto.
+
+## Estándar de calidad visual antes de aprobar una interfaz (2026-12-01)
+Aplicar a cada nueva superficie administrativa y a los cambios visuales de módulos existentes. Presentar un mockup representativo de la interfaz real antes de modificar código; revisar y aprobar su alcance, sin recrear logos ni introducir navegación no autorizada. La documentación visual no reemplaza la validación del resultado en navegador.
+
+- Jerarquía: título de sección y dato clave destacados; nombre de referencia legible, etiquetas cortas en mayúsculas y texto descriptivo en caja normal. Usar roles .alento-ui-*; evitar negrilla generalizada, microtexto y abreviaturas ambiguas.
+- Organización: distinguir nombre, categoría, tipo, estado, importe/cantidad y contexto. Etiquetas de categoría mantienen el mismo color en todas las vistas de un módulo; colores de estado y texto explícito deben comunicar el significado sin depender solo del color. No confundir saldo actual con saldo histórico.
+- Densidad: usar el ancho útil, cuadrículas adaptables, botones alineados, espacios consistentes y evitar altura vacía artificial. Preservar nombres, cifras, unidades y notas completas sin truncamiento ambiguo; probar valores largos y pantallas estrechas.
+- Interacción: formularios modales cuando corresponda, mensajes de éxito flotantes que no desplacen contenido, errores persistentes donde se corrigen, estados de carga/vacío diferenciados, foco y cierre accesibles. Mantener validaciones, permisos y reglas de negocio compartidos.
+- Entrega: revisar contraste, responsive, estados vacío/cargando/error, datos abundantes, importes y cantidades extremos, accesibilidad y acciones críticas. Revisar diff, ejecutar lint, TypeScript, tests y build disponibles; declarar expresamente lo no ejecutado. No dar por validada la UI en producción hasta comprobarla tras el despliegue manual.
