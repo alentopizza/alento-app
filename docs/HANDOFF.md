@@ -916,3 +916,6 @@ Se elimina el banner permanente del piloto; las confirmaciones aparecen superpue
 
 ### Inventario — legibilidad de tarjetas (2026-12-01)
 Etiquetas e iconos de categoría con color fijo, estados independientes del tipo, STOCK MÍNIMO con cantidad y unidad en la misma línea cuando hay espacio, acciones INGRESO / SALIDA y NUEVO INSUMO en mayúsculas. Se conservan modales, cuadrícula, notificaciones flotantes y reglas de negocio. Ver docs/INVENTORY.md; validación visual y Quality CI pendientes. Sin migración nueva.
+
+### Inventario — historial y compras pendientes (2026-12-01)
+Historial de tres paneles adaptables, tarjetas compartidas con Compras, etiquetas de categoría coherentes con Existencias, cantidad con signo y saldo posterior histórico claramente diferenciados. Se conservan datos y flujo de pago existente; no se modifica API ni esquema. Ver docs/INVENTORY.md y checklist visual en docs/UI_VISUAL_SYSTEM.md. Quality CI y validación productiva pendientes.
