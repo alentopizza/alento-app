@@ -913,3 +913,6 @@ Reemplaza la presentación amplia previa por cuadrícula de 1 a 4 columnas segú
 
 ### Inventario — notificaciones flotantes (2026-12-01)
 Se elimina el banner permanente del piloto; las confirmaciones aparecen superpuestas y se cierran automáticamente tras 3 segundos o con X. Errores de formularios permanecen dentro del modal y errores externos se muestran flotantes con cierre manual. Sin cambios operativos ni migración nueva. Validar Quality CI y comportamiento visual antes de cerrar la mejora. Ver docs/INVENTORY.md.
+
+### Inventario — legibilidad de tarjetas (2026-12-01)
+Etiquetas e iconos de categoría con color fijo, estados independientes del tipo, STOCK MÍNIMO con cantidad y unidad, acciones INGRESO / SALIDA y NUEVO INSUMO en mayúsculas. Se conservan modales, cuadrícula, notificaciones flotantes y reglas de negocio. Ver docs/INVENTORY.md; validación visual y Quality CI pendientes. Sin migración nueva.
