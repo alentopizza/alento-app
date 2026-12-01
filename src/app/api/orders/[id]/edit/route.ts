@@ -1,3 +1,4 @@
+import { lockInventoryOrder, reconcileBeverageTracking, InventoryOrderConflict } from "@/lib/inventoryBeverage";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -415,6 +416,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const changeDue = isCash && cashReceivedInput != null ? cashReceivedInput - total : null;
 
     await prisma.$transaction(async (tx) => {
+      await lockInventoryOrder(tx,current.id,current.updatedAt);
       const existingIds = new Set(
         updatedExisting.map((entry) => entry.itemId),
       );
@@ -499,6 +501,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         });
       }
 
+      await reconcileBeverageTracking(tx,current.id,"api/orders/[id]/edit",current.status);
       await writeAuditLog(tx, {
         actor: staffAuditActor(session),
         action: "ORDER_UPDATED",
@@ -536,6 +539,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
     const updated = await loadOrder(current.id);
     return NextResponse.json({ order: serializeOrder(updated) });
   } catch (error) {
+    if(error instanceof InventoryOrderConflict) return NextResponse.json({error:error.message},{status:409});
     console.error("Order edit error", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "No fue posible actualizar el pedido." }, { status: 500 });
   }

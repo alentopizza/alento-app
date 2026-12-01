@@ -1,3 +1,4 @@
+import { beginBeverageTracking } from "@/lib/inventoryBeverage";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -454,6 +455,8 @@ export async function POST(request: NextRequest) {
         },
         include: POS_ORDER_INCLUDE,
       });
+
+      await beginBeverageTracking(tx,createdOrder.id,"api/orders");
 
       if (discount > 0) {
         await writeAuditLog(tx, {

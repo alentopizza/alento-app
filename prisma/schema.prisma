@@ -396,6 +396,7 @@ model Product {
   comboPizzaRules     ComboPizzaRule[]         @relation("ComboPizzaProduct")
   comboFlavorOptions  ComboPizzaFlavorOption[] @relation("ComboFlavorProduct")
   storedImages        ProductImage[]
+  inventoryBeverageLink InventoryBeverageLink?
   ingredientGroupId   Int?
   ingredientGroup     IngredientGroup?         @relation(fields: [ingredientGroupId], references: [id], onDelete: SetNull)
 
@@ -598,6 +599,7 @@ model Order {
   notificationJobs NotificationJob[]
   pushSubscriptions OrderPushSubscription[]
   pushEvents OrderPushEvent[]
+  inventoryTracking InventoryOrderTracking?
 
   @@index([customerId])
   @@index([addressId])
@@ -1030,6 +1032,7 @@ model InventoryItem {
   createdAt DateTime @default(now())
   movements InventoryMovement[]
   purchases InventoryPurchase[]
+  beverageLink InventoryBeverageLink?
 }
 model InventoryMovement {
   id Int @id @default(autoincrement())
@@ -1041,11 +1044,13 @@ model InventoryMovement {
   quantity Decimal @db.Decimal(16, 3)
   balanceAfter Decimal @db.Decimal(16, 3)
   note String
-  actorId Int
+  actorId Int?
   actorName String
+  orderId Int?
   createdAt DateTime @default(now())
   purchase InventoryPurchase?
   @@index([itemId, createdAt])
+  @@index([orderId])
 }
 model InventoryPurchase {
   id Int @id @default(autoincrement())
@@ -1066,4 +1071,20 @@ model InventoryPurchase {
   cashExpenseId Int? @unique
   cashExpense CashExpense? @relation(fields: [cashExpenseId], references: [id], onDelete: Restrict)
   @@index([itemId, receivedAt])
+}
+
+model InventoryBeverageLink {
+  productId Int @id
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  itemId Int @unique
+  item InventoryItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  active Boolean @default(true)
+  activatedAt DateTime @default(now())
+}
+
+model InventoryOrderTracking {
+  orderId Int @id
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  mapping Json
+  applied Json
 }

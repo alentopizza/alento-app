@@ -1,3 +1,4 @@
+import { inventoryOrderStatusMatches } from "@/lib/inventoryBeverage";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { readDriverOrderToken } from "@/lib/driverTracking";
@@ -334,6 +335,7 @@ export async function POST(
       : null;
 
   const updated = await prisma.$transaction(async (tx) => {
+    if(!await inventoryOrderStatusMatches(tx,order.id,order.status)) return null;
     const changed = await tx.order.update({
       where: { id: order.id },
       data:
@@ -414,6 +416,7 @@ export async function POST(
 
     return changed;
   });
+  if(!updated) return NextResponse.json({error:"El pedido cambió. Actualízalo antes de volver a intentar."},{status:409});
 
   const code = `POS-${String(order.sequenceNumber ?? order.id).padStart(4, "0")}`;
 

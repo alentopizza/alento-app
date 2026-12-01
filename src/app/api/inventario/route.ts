@@ -29,15 +29,16 @@ export async function GET() {
   let staff: Staff;
   try { staff = await requireStaffSession(["ADMIN","CASHIER"]); } catch(e) { return fail("Sin acceso.",e instanceof Error && e.message==="FORBIDDEN"?403:401); }
   const admin = staff.roles.includes("ADMIN");
-  const [items,purchases,movements,legacyExpenses,pendingPurchases] = await Promise.all([
+  const [items,purchases,movements,legacyExpenses,pendingPurchases,beverages] = await Promise.all([
     prisma.inventoryItem.findMany({orderBy:{name:"asc"}}),
     prisma.inventoryPurchase.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
     prisma.inventoryMovement.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
     admin ? prisma.cashExpense.findMany({where:{source:"MANUAL",category:{in:["Insumos","Otros"]},inventoryPurchase:{is:null}},take:100,orderBy:{occurredAt:"desc"},select:{id:true,amount:true,category:true,subcategory:true,note:true,occurredAt:true}}) : Promise.resolve([]),
     prisma.inventoryPurchase.findMany({where:{paidAt:null},orderBy:{id:"asc"},include:{item:{select:{name:true,unit:true}}}}),
+    prisma.product.findMany({where:{OR:[{type:"STANDARD",category:{slug:"bebidas"},active:true},{inventoryBeverageLink:{isNot:null}}]},orderBy:{name:"asc"},select:{id:true,name:true,active:true,inventoryBeverageLink:{select:{itemId:true,active:true,activatedAt:true}}}}),
   ]);
   const pending = await prisma.inventoryPurchase.aggregate({where:{paidAt:null},_sum:{amount:true}});
-  return NextResponse.json({items,purchases,movements,legacyExpenses,pendingPurchases,admin,pending:Number(pending._sum.amount??0)});
+  return NextResponse.json({items,purchases,movements,legacyExpenses,pendingPurchases,beverages,admin,pending:Number(pending._sum.amount??0)});
 }
 export async function POST(request: NextRequest) {
   let staff: Staff;
@@ -48,6 +49,50 @@ export async function POST(request: NextRequest) {
   const action = clean(body.action);
   const admin = staff.roles.includes("ADMIN");
   try {
+    if (action==="ACTIVATE_BEVERAGE" || action==="PAUSE_BEVERAGE") {
+      if(!admin) return fail("Solo administración puede configurar el descuento automático.",403);
+      const productId=Number(body.productId);
+      if(!Number.isInteger(productId)||productId<=0) return fail("Producto inválido.");
+      await prisma.$transaction(async tx=>{
+        await tx.$executeRaw`LOCK TABLE "InventoryBeverageLink" IN SHARE ROW EXCLUSIVE MODE`;
+        const previous=await tx.inventoryBeverageLink.findUnique({where:{productId}});
+        if(action==="PAUSE_BEVERAGE"){
+          if(!previous?.active) return;
+          const updated=await tx.inventoryBeverageLink.update({where:{productId},data:{active:false}});
+          await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_BEVERAGE_PAUSED",entityType:"INVENTORY_ITEM",entityId:updated.itemId,before:previous,after:updated,source:"api/inventario"});
+          return;
+        }
+        if(previous?.active) return;
+        const product=await tx.product.findFirst({where:{id:productId,active:true,type:"STANDARD",category:{slug:"bebidas"}},select:{name:true}});
+        if(!product) throw new InputError("Selecciona una bebida activa del menú.");
+        const open=await tx.order.count({where:{status:{notIn:["DRAFT","COMPLETED","CANCELED"]}}});
+        if(open) throw new InputError("Finaliza o cancela los pedidos abiertos antes de activar un saldo inicial. Así evitamos contabilizar bebidas dos veces.");
+        const initial=check(()=>stockQuantity(body.initialQuantity,"unidad",true));
+        const minimum=check(()=>stockQuantity(body.minimum??0,"unidad",true));
+        const requested=body.itemId==null||body.itemId===""?null:Number(body.itemId);
+        if(requested!==null&&(!Number.isInteger(requested)||requested<=0))throw new InputError("Referencia inválida.");
+        if(previous&&requested!==previous.itemId) throw new InputError("Reactiva la referencia original para conservar su historial.");
+        let item= requested===null
+          ? await tx.inventoryItem.create({data:{name:product.name,key:stockKey(product.name),category:"Bebidas",unit:"unidad",minimum}})
+          : await tx.inventoryItem.findUnique({where:{id:requested}});
+        if(!item||item.category!=="Bebidas"||item.unit!=="unidad")throw new InputError("La referencia debe ser una bebida contada en unidades.");
+        if(requested===null) await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_ITEM_CREATED",entityType:"INVENTORY_ITEM",entityId:item.id,after:item,source:"api/inventario"});
+        await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id = ${item.id} FOR UPDATE`;
+        item=await tx.inventoryItem.findUniqueOrThrow({where:{id:item.id}});
+        const owner=await tx.inventoryBeverageLink.findUnique({where:{itemId:item.id}});
+        if(owner&&owner.productId!==productId)throw new InputError("La referencia ya está vinculada a otra bebida.");
+        const beforeBalance=Number(item.balance);
+        const {delta,after}=check(()=>stockDelta("COUNT",beforeBalance,initial));
+        const requestKey=clean(body.requestKey,100);
+        if(!/^[-a-zA-Z0-9]{16,100}$/.test(requestKey))throw new InputError("Referencia de solicitud inválida.");
+        await tx.inventoryItem.update({where:{id:item.id},data:{balance:after,minimum}});
+        const movement=await tx.inventoryMovement.create({data:{requestKey,requestHash:createHash("sha256").update(JSON.stringify(body)).digest("hex"),itemId:item.id,kind:"COUNT",quantity:delta,balanceAfter:after,note:"Conteo inicial para activar descuento automático",actorId:staff.userId,actorName:staff.name}});
+        const link=await tx.inventoryBeverageLink.upsert({where:{productId},create:{productId,itemId:item.id},update:{active:true,activatedAt:new Date()}});
+        await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_MOVEMENT_CREATED",entityType:"INVENTORY_MOVEMENT",entityId:movement.id,before:{balance:item.balance},after:movement,source:"api/inventario"});
+        await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_BEVERAGE_ACTIVATED",entityType:"INVENTORY_ITEM",entityId:item.id,before:previous,after:link,source:"api/inventario"});
+      });
+      return NextResponse.json({ok:true});
+    }
     if (action==="CREATE") {
       if (!admin) return fail("Solo administración puede crear insumos.",403);
       const name=clean(body.name,80), category=clean(body.category),unit=clean(body.unit);

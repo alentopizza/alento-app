@@ -13,7 +13,7 @@ export function stockQuantity(value: unknown, unit: string, allowZero = false): 
 export function stockDelta(kind: string, before: number, quantity: number) {
   const delta = kind === "COUNT" ? quantity - before : kind === "OUT" ? -quantity : quantity;
   const after = Math.round((before + delta) * 1000) / 1000;
-  if (after < 0) throw new Error("No hay existencias suficientes.");
+  if (after < 0 && kind === "OUT") throw new Error("No hay existencias suficientes.");
   return { delta: Math.round(delta * 1000) / 1000, after };
 }
 export function purchaseAmount(value: unknown) {

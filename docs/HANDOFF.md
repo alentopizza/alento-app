@@ -898,3 +898,6 @@ Navegación Marketing y comunicaciones con Push, Campañas WhatsApp y Automatiza
 ## Indicador de desarrollo — 2026-12-01
 
 Campañas WhatsApp muestra una etiqueta «Módulo en desarrollo» junto al título y un aviso de funciones en construcción, en todas sus pestañas. Se conserva el aviso de preparación comercial y el bloqueo de envíos; no se modifican APIs, permisos, datos ni otros canales. Cambio visual reversible, sin migración. Validación visual en producción pendiente.
+
+### Inventario — piloto de bebidas (2026-12-01)
+Revisar docs/INVENTORY.md. Primero validar migración y Quality CI, luego activar una bebida con conteo inicial y sin pedidos abiertos. Validar POS, WEB, combo, edición, cancelación y pausa. Desplegar manualmente alento-app con backup previo; no activar otras referencias antes de verificar. No se modifican pagos ni recetas.

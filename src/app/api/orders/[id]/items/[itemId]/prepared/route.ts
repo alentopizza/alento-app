@@ -1,3 +1,4 @@
+import { lockTrackedOrder } from "@/lib/inventoryBeverage";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isInKitchenWindow } from "@/lib/orderScheduling";
@@ -28,6 +29,7 @@ export async function PATCH(
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      await lockTrackedOrder(tx,orderId);
       const order = await tx.order.findUnique({
         where: { id: orderId },
         select: {

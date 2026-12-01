@@ -1,3 +1,4 @@
+import { lockInventoryOrder, InventoryOrderConflict } from "@/lib/inventoryBeverage";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getStaffSession } from "@/lib/auth";
@@ -42,6 +43,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         source: true,
         customerId: true,
         status: true,
+        updatedAt: true,
         scheduledFor: true,
         fulfillmentType: true,
         subtotal: true,
@@ -176,6 +178,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       : null;
 
     const updated = await prisma.$transaction(async (tx) => {
+      await lockInventoryOrder(tx,order.id,order.updatedAt);
       if (requested === "PREPARING") {
         await tx.orderItem.updateMany({
           where: { orderId: order.id },
@@ -451,6 +454,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
     return NextResponse.json({ order: updated, notification });
   } catch (error) {
+    if(error instanceof InventoryOrderConflict) return NextResponse.json({error:error.message},{status:409});
     console.error("Order status update error", error);
     return NextResponse.json({ error: "No fue posible actualizar el estado del pedido." }, { status: 500 });
   }

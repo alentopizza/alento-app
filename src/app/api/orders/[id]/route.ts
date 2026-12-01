@@ -1,3 +1,4 @@
+import { lockInventoryOrder, reconcileBeverageTracking, cancelBeverageTracking, InventoryOrderConflict } from "@/lib/inventoryBeverage";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -156,6 +157,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       }
 
       const updated = await prisma.$transaction(async (tx) => {
+        await lockInventoryOrder(tx,current.id,current.updatedAt);
         await tx.payment.updateMany({
           where: { orderId: current.id, status: { not: "REFUNDED" } },
           data: { status: "CANCELED" },
@@ -174,6 +176,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           data: { status: "CANCELED" },
         });
 
+        await cancelBeverageTracking(tx,current.id,current.status,"api/orders/[id]");
         await writeAuditLog(tx, {
           actor: staffAuditActor(access.session),
           action: "ORDER_CANCELED",
@@ -900,6 +903,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           : current.status;
 
     await prisma.$transaction(async (tx) => {
+      await lockInventoryOrder(tx,current.id,current.updatedAt);
       for (const entry of current.items) {
         const quantity = quantityById.has(entry.id)
           ? quantityById.get(entry.id)!
@@ -985,6 +989,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
         },
       });
 
+      await reconcileBeverageTracking(tx,current.id,"api/orders/[id]",current.status);
       if (outstanding > 0) {
         if (pendingPayment) {
           await tx.payment.update({ where: { id: pendingPayment.id }, data: { method: paymentMethod, amount: outstanding, cashReceived: nextCashReceived, changeDue: nextChangeDue } });
@@ -1140,6 +1145,7 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
 
     return NextResponse.json({ order: serializeOrder(updated) });
   } catch (error) {
+    if(error instanceof InventoryOrderConflict) return NextResponse.json({error:error.message},{status:409});
     console.error("Order update error", error);
     return NextResponse.json({ error: error instanceof Error ? error.message : "No fue posible actualizar el pedido." }, { status: 500 });
   }

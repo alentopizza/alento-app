@@ -11,6 +11,8 @@ describe("inventario", () => {
     expect(stockDelta("COUNT",39,36)).toEqual({delta:-3,after:36});
     expect(stockDelta("PURCHASE",36,24)).toEqual({delta:24,after:60});
     expect(() => stockDelta("OUT",2,3)).toThrow();
+    expect(stockDelta("PURCHASE",-5,2)).toEqual({delta:2,after:-3});
+    expect(stockDelta("COUNT",-3,0)).toEqual({delta:3,after:0});
   });
   it("rechaza valores de compra inválidos", () => {
     expect(purchaseAmount(240000)).toBe(240000);

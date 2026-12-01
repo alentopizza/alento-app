@@ -1,0 +1,14 @@
+ALTER TABLE "InventoryMovement" ALTER COLUMN "actorId" DROP NOT NULL;
+ALTER TABLE "InventoryMovement" ADD COLUMN "orderId" INTEGER;
+CREATE INDEX "InventoryMovement_orderId_idx" ON "InventoryMovement"("orderId");
+CREATE TABLE "InventoryBeverageLink" (
+  "productId" INTEGER PRIMARY KEY REFERENCES "Product"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "itemId" INTEGER NOT NULL UNIQUE REFERENCES "InventoryItem"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
+  "active" BOOLEAN NOT NULL DEFAULT true,
+  "activatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE "InventoryOrderTracking" (
+  "orderId" INTEGER PRIMARY KEY REFERENCES "Order"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "mapping" JSONB NOT NULL,
+  "applied" JSONB NOT NULL
+);
