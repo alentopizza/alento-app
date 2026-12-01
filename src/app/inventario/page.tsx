@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Boxes, ClipboardCheck, Package, ReceiptText, ArrowLeftRight, RefreshCcw, Plus, Milk, AlertTriangle, CircleCheck, Search, Info, ArrowDownToLine, ArrowUpFromLine, Utensils, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { Boxes, ClipboardCheck, Package, ReceiptText, ArrowLeftRight, RefreshCcw, Plus, Milk, AlertTriangle, CircleCheck, Search, ArrowDownToLine, ArrowUpFromLine, Utensils, X } from "lucide-react";
 import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS } from "@/lib/inventoryPolicy";
 import { CASH_EXPENSE_CATEGORIES } from "@/lib/cashExpenseCatalog";
 import { InventoryBeverageLinks, type Beverage } from "@/components/InventoryBeverageLinks";
@@ -84,6 +85,41 @@ function InventoryDialog({title,description,wide,busy,error,onClose,children}:{t
   </dialog>;
 }
 
+const NOTICE_DURATION=3000;
+
+function InventoryToast({message,success,onClose}:{message:string;success:boolean;onClose:()=>void}){
+  const card=useRef<HTMLDivElement>(null);
+  const progress=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    const timer=success?window.setTimeout(onClose,NOTICE_DURATION):undefined;
+    const animations:Animation[]=[];
+    if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+      const node=card.current;
+      if(node&&typeof node.animate==="function"){
+        animations.push(success
+          ?node.animate([{opacity:0,transform:"translateY(-8px)",offset:0},{opacity:1,transform:"translateY(0)",offset:0.07},{opacity:1,transform:"translateY(0)",offset:0.92},{opacity:0,transform:"translateY(-6px)",offset:1}],{duration:NOTICE_DURATION,fill:"both",easing:"linear"})
+          :node.animate([{opacity:0,transform:"translateY(-8px)"},{opacity:1,transform:"translateY(0)"}],{duration:180,easing:"ease-out"}));
+      }
+      if(success&&progress.current&&typeof progress.current.animate==="function"){
+        animations.push(progress.current.animate([{transform:"scaleX(1)"},{transform:"scaleX(0)"}],{duration:NOTICE_DURATION,fill:"forwards",easing:"linear"}));
+      }
+    }
+    return ()=>{if(timer!==undefined)window.clearTimeout(timer);animations.forEach(animation=>animation.cancel());};
+  },[message,success,onClose]);
+  const Icon=success?CircleCheck:AlertTriangle;
+  return <div ref={card} className={"pointer-events-auto relative overflow-hidden rounded-2xl border bg-white text-neutral-950 shadow-xl "+(success?"border-emerald-100":"border-red-200")}>
+    <div className="flex items-start gap-3 p-3.5">
+      <div className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-full "+(success?"bg-emerald-50 text-emerald-700":"bg-red-50 text-red-700")}><Icon size={22} aria-hidden="true"/></div>
+      <div role={success?"status":"alert"} aria-atomic="true" className="min-w-0 flex-1">
+        <p className="alento-ui-status">{success?"Operación exitosa":"No se pudo completar"}</p>
+        <p className="mt-0.5 break-words alento-ui-control text-neutral-600">{message}</p>
+      </div>
+      <button type="button" onClick={onClose} aria-label="Cerrar notificación" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-950"><X size={18} aria-hidden="true"/></button>
+    </div>
+    {success&&<div className="mx-3.5 mb-2 h-1 overflow-hidden rounded-full bg-emerald-100 motion-reduce:hidden" aria-hidden="true"><div ref={progress} className="h-full origin-left rounded-full bg-emerald-500"/></div>}
+  </div>;
+}
+
 export default function InventoryPage(){
   const [data,setData]=useState<InventoryData>(empty);
   const [tab,setTab]=useState<Tab>("STOCK");
@@ -91,6 +127,8 @@ export default function InventoryPage(){
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
+  const dismissNotice=useCallback(()=>setNotice(""),[]);
+  const dismissError=useCallback(()=>setError(""),[]);
   const [query,setQuery]=useState("");
   const [categoryFilter,setCategoryFilter]=useState("");
   const [modal,setModal]=useState<InventoryModal|null>(null);
@@ -116,7 +154,7 @@ export default function InventoryPage(){
   const low=data.items.filter(i=>Number(i.balance)<=Number(i.minimum)).length;
 
   function changeTab(next:Tab){
-    setTab(next);setError("");setNotice("");
+    setTab(next);setError("");
   }
   function openModal(next:InventoryModal,item?:Item,movement?:"COUNT"|"OUT"){
     setItemId(item?String(item.id):"");setInitialMovement(movement);setError("");setNotice("");setModal(next);
@@ -140,7 +178,7 @@ export default function InventoryPage(){
   }
   async function create(e:FormEvent<HTMLFormElement>){
     e.preventDefault();const form=e.currentTarget;const values=Object.fromEntries(new FormData(form));
-    if(await save({action:"CREATE",...values},"Referencia creada.")){form.reset();setQuery("");setCategoryFilter("");setTab("STOCK");setModal(null);}
+    if(await save({action:"CREATE",...values},"Insumo creado correctamente.")){form.reset();setQuery("");setCategoryFilter("");setTab("STOCK");setModal(null);}
   }
   const methods=<label className="block"><span className={label}>Medio de pago</span><select className={field} value={method} onChange={e=>setMethod(e.target.value)}>{INVENTORY_PAYMENT_METHODS.map(m=><option key={m}>{m}</option>)}</select></label>;
 
@@ -162,9 +200,12 @@ export default function InventoryPage(){
       {tabs.map(({id,label:caption,Icon})=><button key={id} type="button" disabled={busy} onClick={()=>changeTab(id)} aria-current={tab===id?"page":undefined} className={"alento-ui-control flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1.5 "+(tab===id?"bg-[#ffcc00] text-neutral-950":"text-neutral-700 hover:bg-neutral-100")}><Icon size={18} aria-hidden="true"/>{caption}</button>)}
       {data.admin&&<button type="button" disabled={busy||loading} className={primary+" ml-auto"} onClick={()=>openModal("CREATE")}><Plus size={16}/>Nuevo insumo</button>}
     </nav>
-    <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 alento-ui-control text-neutral-800"><Info size={20} className="mt-0.5 shrink-0 text-amber-800" aria-hidden="true"/><p><strong>Piloto de bebidas:</strong> solo las referencias activadas descuentan ventas POS y web, incluidos combos. No registres otra salida manual por la misma venta. Los demás insumos siguen con control manual.</p></div>
-    {error&&!modal&&<div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 alento-ui-body text-red-800">{error}</div>}
-    {notice&&<div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 alento-ui-body text-emerald-800">{notice}</div>}
+    {!modal&&!busy&&(notice||error)&&typeof document!=="undefined"&&createPortal(
+      <div className="pointer-events-none fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[250] flex flex-col gap-2 sm:left-auto sm:right-4 sm:w-96">
+        {notice&&<InventoryToast key={"success:"+notice} message={notice} success onClose={dismissNotice}/>}
+        {error&&<InventoryToast key={"error:"+error} message={error} success={false} onClose={dismissError}/>}
+      </div>,document.body
+    )}
     {tab==="LINKS"&&<InventoryBeverageLinks beverages={data.beverages} items={data.items} admin={data.admin} busy={busy||loading} save={save}/>}
     {tab==="STOCK"&&<>
       <section className={panel}>
