@@ -31,6 +31,15 @@ function unitName(unit:string,amount:number|string){
   return unit==="unidad" ? Number(amount)===1?"unidad":"unidades" : unit;
 }
 
+// Category colors are independent of stock alerts and do not change stored categories.
+const inventoryCategoryTone:Record<string,string>={
+  Bebidas:"border-red-200 bg-red-50 text-red-800",
+  Ingredientes:"border-orange-200 bg-orange-50 text-orange-900",
+  Suministros:"border-neutral-300 bg-neutral-100 text-neutral-800",
+  Empaques:"border-violet-200 bg-violet-50 text-violet-800",
+  Aseo:"border-sky-200 bg-sky-50 text-sky-800",
+  "Otros insumos":"border-teal-200 bg-teal-50 text-teal-900",
+};
 function InventoryStockCard({item,busy,onIncome,onOutcome}:{item:Item;busy:boolean;onIncome:()=>void;onOutcome:()=>void}){
   const balance=Number(item.balance);
   const low=balance<=Number(item.minimum);
@@ -39,27 +48,28 @@ function InventoryStockCard({item,busy,onIncome,onOutcome}:{item:Item;busy:boole
   const StatusIcon=low?AlertTriangle:CircleCheck;
   const CategoryIcon=item.category==="Bebidas"?Milk:item.category==="Ingredientes"?Utensils:Package;
   const tone=critical?"bg-red-50 text-red-700":low?"bg-amber-50 text-amber-800":"bg-emerald-50 text-emerald-800";
+  const categoryTone=inventoryCategoryTone[item.category]??"border-neutral-200 bg-neutral-100 text-neutral-700";
   return <article className={"flex min-w-0 flex-col rounded-xl border border-neutral-200 border-l-[3px] bg-white p-3 shadow-sm transition-shadow hover:shadow-md "+(critical?"border-l-red-600":low?"border-l-amber-400":"border-l-emerald-500")}>
     <div className="flex min-w-0 items-start gap-2">
-      <div className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-lg "+tone}><CategoryIcon size={19} aria-hidden="true"/></div>
+      <div className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border "+categoryTone}><CategoryIcon size={19} aria-hidden="true"/></div>
       <div className="min-w-0 flex-1">
-        <h3 className="alento-ui-control break-words font-bold text-neutral-950">{item.name}</h3>
-        <p className="alento-ui-label text-neutral-500">{item.category}</p>
+        <h3 className="alento-ui-status break-words text-neutral-950">{item.name}</h3>
+        <span className={"mt-1 inline-flex max-w-full rounded-md border px-2 py-0.5 alento-ui-label uppercase tracking-wide "+categoryTone}>{item.category}</span>
       </div>
     </div>
     <div className="mt-2 flex flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
       <div className="min-w-0">
-        <p className="alento-ui-label text-neutral-500">Disponible</p>
+        <p className="alento-ui-label uppercase tracking-wide text-neutral-600">Disponible</p>
         <p className="break-words tabular-nums"><strong className={"alento-ui-title "+(critical?"text-red-700":low?"text-amber-800":"text-neutral-950")}>{qty(item.balance)}</strong> <span className="alento-ui-label text-neutral-600">{unitName(item.unit,item.balance)}</span></p>
       </div>
       <div className="min-w-0 text-right">
-        <span className={"inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 alento-ui-label "+tone}><StatusIcon size={12} className="shrink-0" aria-hidden="true"/>{status}</span>
-        <p className="mt-1 alento-ui-label text-neutral-500">Mín. {qty(item.minimum)} {unitName(item.unit,item.minimum)}</p>
+        <span className={"inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 alento-ui-label uppercase tracking-wide "+tone}><StatusIcon size={12} className="shrink-0" aria-hidden="true"/>{status}</span>
+        <div className="mt-1"><p className="alento-ui-label uppercase tracking-wide text-neutral-600">Stock mínimo</p><p className="alento-ui-control tabular-nums font-bold text-neutral-800">{qty(item.minimum)} {unitName(item.unit,item.minimum)}</p></div>
       </div>
     </div>
     <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-neutral-100 pt-2">
-      <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-[var(--brand-red)] px-1.5 py-1 alento-ui-control text-white disabled:opacity-50" disabled={busy} onClick={onIncome}><ArrowDownToLine size={15} className="shrink-0" aria-hidden="true"/>Ingreso</button>
-      <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-neutral-300 px-1.5 py-1 text-center alento-ui-control text-neutral-900 hover:bg-neutral-50 disabled:opacity-50" disabled={busy} onClick={onOutcome}><ArrowUpFromLine size={15} className="shrink-0" aria-hidden="true"/>Salida / ajuste</button>
+      <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-[var(--brand-red)] px-1.5 py-1 alento-ui-control font-bold uppercase tracking-wide text-white hover:brightness-95 disabled:opacity-50" disabled={busy} onClick={onIncome}><ArrowDownToLine size={15} className="shrink-0" aria-hidden="true"/>INGRESO</button>
+      <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-neutral-300 px-1.5 py-1 text-center alento-ui-control font-bold uppercase tracking-wide text-neutral-900 hover:bg-neutral-50 disabled:opacity-50" disabled={busy} onClick={onOutcome}><ArrowUpFromLine size={15} className="shrink-0" aria-hidden="true"/>SALIDA</button>
     </div>
   </article>;
 }
@@ -198,7 +208,7 @@ export default function InventoryPage(){
     </div>
     <nav aria-label="Secciones de inventario" className="flex flex-wrap items-center gap-1 rounded-xl border border-neutral-200 bg-white p-1.5">
       {tabs.map(({id,label:caption,Icon})=><button key={id} type="button" disabled={busy} onClick={()=>changeTab(id)} aria-current={tab===id?"page":undefined} className={"alento-ui-control flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1.5 "+(tab===id?"bg-[#ffcc00] text-neutral-950":"text-neutral-700 hover:bg-neutral-100")}><Icon size={18} aria-hidden="true"/>{caption}</button>)}
-      {data.admin&&<button type="button" disabled={busy||loading} className={primary+" ml-auto"} onClick={()=>openModal("CREATE")}><Plus size={16}/>Nuevo insumo</button>}
+      {data.admin&&<button type="button" disabled={busy||loading} className={primary+" ml-auto uppercase tracking-wide shadow-sm hover:brightness-95"} onClick={()=>openModal("CREATE")}><Plus size={18} aria-hidden="true"/>NUEVO INSUMO</button>}
     </nav>
     {!modal&&!busy&&(notice||error)&&typeof document!=="undefined"&&createPortal(
       <div className="pointer-events-none fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[250] flex flex-col gap-2 sm:left-auto sm:right-4 sm:w-96">
