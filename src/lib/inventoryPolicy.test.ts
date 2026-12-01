@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stockQuantity, stockDelta, purchaseAmount, stockKey } from "./inventoryPolicy";
+import { stockQuantity, stockDelta, purchaseAmount, stockKey, purchaseOptionalText } from "./inventoryPolicy";
 describe("inventario", () => {
   it("normaliza referencias", () => expect(stockKey("  QUESO  Chédar ")).toBe("queso chedar"));
   it("no admite fracciones de bebidas ni conteos negativos", () => {
@@ -13,6 +13,12 @@ describe("inventario", () => {
     expect(() => stockDelta("OUT",2,3)).toThrow();
     expect(stockDelta("PURCHASE",-5,2)).toEqual({delta:2,after:-3});
     expect(stockDelta("COUNT",-3,0)).toEqual({delta:3,after:0});
+  });
+  it("conserva datos opcionales y no inventa proveedor ni estado", () => {
+    expect(purchaseOptionalText(undefined,160)).toBe("Sin especificar");
+    expect(purchaseOptionalText("   ",300)).toBe("Sin especificar");
+    expect(purchaseOptionalText("  Proveedor A ",160)).toBe("Proveedor A");
+    expect(purchaseOptionalText("abcdef",3)).toBe("abc");
   });
   it("rechaza valores de compra inválidos", () => {
     expect(purchaseAmount(240000)).toBe(240000);

@@ -1122,3 +1122,6 @@ Ver `docs/INVENTORY.md`. Compras, referencias, conteos y salidas manuales; pagos
 
 ### Inventario — segunda etapa, piloto de bebidas
 Ancho completo y vinculación individual desde el menú. Descuento transaccional en nuevos pedidos POS/WEB y combos para referencias activadas; ajustes por edición y cancelación antes del despacho. Sin backfill, sin activación automática ni bloqueo de ventas por saldo negativo. Pendiente de pruebas operativas antes de ampliar a recetas. Ver docs/INVENTORY.md.
+
+### Inventario — formularios rápidos
+Compras con cantidades rápidas, resumen de costo/stock/Caja, detalles opcionales y consulta de disponibilidad de Caja; conteos y salidas con motivos guiados. Sin migración ni cambios en el piloto de bebidas. Ver docs/INVENTORY.md.

@@ -22,3 +22,8 @@ export function purchaseAmount(value: unknown) {
   if (!Number.isSafeInteger(n) || n <= 0 || n > 9999999999) throw new Error("El valor de compra debe ser un entero positivo en pesos.");
   return n;
 }
+
+export const INVENTORY_UNSPECIFIED = "Sin especificar";
+export function purchaseOptionalText(value: unknown, max: number) {
+  return (typeof value === "string" ? value.trim().slice(0,max) : "") || INVENTORY_UNSPECIFIED;
+}

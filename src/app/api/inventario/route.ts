@@ -4,9 +4,9 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireStaffSession } from "@/lib/auth";
 import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
-import { assertCashDateEditable } from "@/lib/cashRegisterLock";
+import { assertCashDateEditable, CASH_DATE_CLOSED_ERROR, CASH_SESSION_REQUIRED_ERROR, CASH_MOVEMENT_BEFORE_OPEN_ERROR } from "@/lib/cashRegisterLock";
 import { reportOperationalIncident } from "@/lib/observability";
-import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS, stockKey, stockQuantity, stockDelta, purchaseAmount } from "@/lib/inventoryPolicy";
+import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS, stockKey, stockQuantity, stockDelta, purchaseAmount, purchaseOptionalText } from "@/lib/inventoryPolicy";
 
 const clean = (v: unknown, max = 160) => typeof v === "string" ? v.trim().slice(0,max) : "";
 const fail = (error: string, status = 400) => NextResponse.json({error}, {status});
@@ -38,7 +38,13 @@ export async function GET() {
     prisma.product.findMany({where:{OR:[{type:"STANDARD",category:{slug:"bebidas"},active:true},{inventoryBeverageLink:{isNot:null}}]},orderBy:{name:"asc"},select:{id:true,name:true,active:true,inventoryBeverageLink:{select:{itemId:true,active:true,activatedAt:true}}}}),
   ]);
   const pending = await prisma.inventoryPurchase.aggregate({where:{paidAt:null},_sum:{amount:true}});
-  return NextResponse.json({items,purchases,movements,legacyExpenses,pendingPurchases,beverages,admin,pending:Number(pending._sum.amount??0)});
+  let cashPaymentAvailable = true;
+  try { await assertCashDateEditable(new Date()); }
+  catch (e) {
+    if (!(e instanceof Error) || ![CASH_DATE_CLOSED_ERROR,CASH_SESSION_REQUIRED_ERROR,CASH_MOVEMENT_BEFORE_OPEN_ERROR].includes(e.message)) throw e;
+    cashPaymentAvailable = false;
+  }
+  return NextResponse.json({items,purchases,movements,legacyExpenses,pendingPurchases,beverages,admin,cashPaymentAvailable,pending:Number(pending._sum.amount??0)});
 }
 export async function POST(request: NextRequest) {
   let staff: Staff;
@@ -141,9 +147,9 @@ export async function POST(request: NextRequest) {
       const movement=await tx.inventoryMovement.create({data:{requestKey,requestHash,itemId,kind:action,quantity:delta,balanceAfter:after,note:note||"Recepción de compra",actorId:staff.userId,actorName:staff.name}});
       if(action==="PURCHASE"){
         const amount=check(()=>purchaseAmount(body.amount));
-        const supplier=clean(body.supplier),condition=clean(body.condition,300),invoice=clean(body.invoice);
+        const supplier=purchaseOptionalText(body.supplier,160),condition=purchaseOptionalText(body.condition,300),invoice=clean(body.invoice);
         const mode=clean(body.mode),method=clean(body.method);
-        if(!supplier||!condition||!["CASH","CREDIT","LEGACY"].includes(mode))throw new InputError("Completa proveedor, estado y forma de pago.");
+        if(!["CASH","CREDIT","LEGACY"].includes(mode))throw new InputError("Selecciona la forma de pago.");
         const packages=body.packages==null||body.packages===""?null:Number(body.packages);
         if(packages!==null&&(!Number.isInteger(packages)||packages<=0||packages>100000))throw new InputError("Número de empaques inválido.");
         const expiration=clean(body.expiresAt);

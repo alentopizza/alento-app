@@ -44,7 +44,7 @@ Home 1 es la experiencia pública oficial. Ver `docs/HOME_VARIANTS.md`.
 | `/interno/menu` | ADMIN | Administración del catálogo | `docs/MENU.md` |
 | `/cupones` | ADMIN | Cupones, estadísticas y visibilidad por canal POS/Carrito | `docs/COUPONS.md` |
 | `/caja` | ADMIN / CASHIER | Caja, ingresos, salidas, préstamos, nómina; reapertura de caja del día solo ADMIN | `docs/PAYMENTS_AND_CASH.md` |
-| `/inventario` | ADMIN / CASHIER | Referencias, compras vinculadas a Caja, conteos, salidas manuales y piloto de descuento automático de bebidas | `docs/INVENTORY.md` |
+| `/inventario` | ADMIN / CASHIER | Referencias, compras rápidas vinculadas a Caja, conteos y salidas guiados, piloto de descuento automático de bebidas | `docs/INVENTORY.md` |
 | `/turnos` | ADMIN | Calendario y costo de turnos | `docs/SHIFTS.md` |
 | `/club-alento` | ADMIN | Configuración/administración de Club | `docs/CLUB_POINTS.md` |
 | `/notificaciones` | ADMIN | Push manual + automatizaciones WhatsApp | `docs/PUSH_NOTIFICATIONS.md` |

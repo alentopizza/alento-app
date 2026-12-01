@@ -901,3 +901,6 @@ Campañas WhatsApp muestra una etiqueta «Módulo en desarrollo» junto al títu
 
 ### Inventario — piloto de bebidas (2026-12-01)
 Revisar docs/INVENTORY.md. Primero validar migración y Quality CI, luego activar una bebida con conteo inicial y sin pedidos abiertos. Validar POS, WEB, combo, edición, cancelación y pausa. Desplegar manualmente alento-app con backup previo; no activar otras referencias antes de verificar. No se modifican pagos ni recetas.
+
+### Inventario — simplificación operativa (2026-12-01)
+Validar compra rápida de una bebida, registro por pagar, Caja cerrada, conteo y salida manual; ver docs/INVENTORY.md. No requiere migración nueva. Facturas multirreferencia quedan pendientes.
