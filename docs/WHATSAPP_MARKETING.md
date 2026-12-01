@@ -21,3 +21,7 @@ No existe endpoint de envío comercial ni capacidad de aprobar plantillas desde 
 - prisma/schema.prisma / 20261130020000_whatsapp_marketing_drafts
 
 Validación: reglas de segmentación y borradores con Vitest; validación visual y funcional en producción pendiente.
+
+## Indicador de desarrollo — 2026-12-01
+
+Campañas WhatsApp muestra una etiqueta «Módulo en desarrollo» junto al título y un aviso de funciones en construcción, en todas sus pestañas. Se conserva el aviso de preparación comercial y el bloqueo de envíos; no se modifican APIs, permisos, datos ni otros canales. Cambio visual reversible, sin migración. Validación visual en producción pendiente.

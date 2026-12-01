@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { ArrowRight, FileText, History, LayoutDashboard, MessageCircle, Plus, RefreshCcw, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, Code2, FileText, History, Info, LayoutDashboard, MessageCircle, Plus, RefreshCcw, ShieldCheck, Users } from "lucide-react";
 import { CUSTOMER_SEGMENTS, type MarketingSegment } from "@/lib/customerCommercialSegment";
 
 type DraftFields = { name: string; title: string; segment: MarketingSegment; language: string; body: string; headerType: string; footer: string; buttonLabel: string; buttonUrl: string };
@@ -55,9 +55,10 @@ export default function WhatsAppMarketingManager() {
   return <div className="space-y-4">
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-neutral-950 text-[#ffcc00]"><MessageCircle size={25}/></span><div><h2 className="text-xl font-black">Campañas WhatsApp</h2><p className="alento-ui-body mt-1 text-neutral-600">Recuperación de clientes, recompra y fidelización.</p></div></div>
+        <div className="flex items-start gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-neutral-950 text-[#ffcc00]"><MessageCircle size={25}/></span><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-xl font-black">Campañas WhatsApp</h2><span className="alento-ui-control inline-flex items-center gap-1.5 rounded-lg bg-[var(--brand-red)] px-2.5 py-1 text-white"><Code2 size={16} aria-hidden="true"/>Módulo en desarrollo</span></div><p className="alento-ui-body mt-1 text-neutral-600">Recuperación de clientes, recompra y fidelización.</p></div></div>
         <div className="flex flex-wrap gap-2"><button type="button" className={secondary} disabled={loading||busy} onClick={refresh}><RefreshCcw size={16}/> Actualizar</button><button type="button" className={primary} disabled={busy||showEditor} onClick={()=>newDraft()}><Plus size={18}/> Nueva plantilla</button></div>
       </div>
+      <div className="alento-ui-body mt-3 flex items-start gap-2 rounded-xl bg-[#ffcc00]/15 px-3 py-2.5 text-neutral-800"><Info size={18} className="mt-0.5 shrink-0" aria-hidden="true"/><p>Estamos construyendo este módulo. Algunas funciones pueden cambiar durante las pruebas.</p></div>
       <nav aria-label="Campañas WhatsApp" className="mt-4 flex flex-wrap gap-1 border-t border-neutral-100 pt-3">{([{id:"summary",label:"Resumen",Icon:LayoutDashboard},{id:"templates",label:"Plantillas",Icon:FileText},{id:"history",label:"Historial",Icon:History}] as const).map(({id,label,Icon})=><button type="button" key={id} onClick={()=>openTab(id)} aria-current={tab===id?"page":undefined} className={"alento-ui-control flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 "+(tab===id?"bg-[#ffcc00] text-neutral-950":"text-neutral-600 hover:bg-neutral-100")}><Icon size={17}/>{label}</button>)}</nav>
     </section>
     <div className="flex items-start gap-3 rounded-xl border border-[#ffcc00]/50 bg-[#ffcc00]/10 p-3 text-sm text-neutral-800"><ShieldCheck size={22} className="shrink-0 text-neutral-900"/><p><b>Preparación comercial.</b> Los borradores no están aprobados por Meta. El envío permanece deshabilitado hasta integrar plantillas aprobadas, autorizaciones comerciales de WhatsApp y control de destinatarios.</p></div>
