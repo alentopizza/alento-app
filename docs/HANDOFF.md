@@ -919,3 +919,6 @@ Etiquetas e iconos de categoría con color fijo, estados independientes del tipo
 
 ### Inventario — historial y compras pendientes (2026-12-01)
 Historial de tres paneles adaptables, tarjetas compartidas con Compras, etiquetas de categoría coherentes con Existencias, cantidad con signo y saldo posterior histórico claramente diferenciados. Se conservan datos y flujo de pago existente; no se modifica API ni esquema. Ver docs/INVENTORY.md y checklist visual en docs/UI_VISUAL_SYSTEM.md. Quality CI y validación productiva pendientes.
+
+### Inventario — ficha individual de trazabilidad (2026-12-01)
+Etapa 1 aprobada: modal amplio desde tarjeta, Movimientos/Compras/Ventas y costos con fechas y 25 registros por página; API de lectura protegida por ADMIN/CASHIER. Totales de rango y saldo histórico separados; precios directos de líneas de pedidos actuales con mapa capturado, no cobros, ni atribución de combos, ni costo histórico de salidas. No cambia el descuento automático ni Caja; sin migración. Pruebas agregadas de filtros; Quality CI, integración PostgreSQL y validación productiva pendientes. Etapa 2 (costos y utilidad) necesita propuesta y aprobación. Ver docs/INVENTORY.md.
