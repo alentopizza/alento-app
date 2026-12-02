@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stockQuantity, stockDelta, purchaseAmount, stockKey, purchaseOptionalText } from "./inventoryPolicy";
+import { stockQuantity, stockDelta, purchaseAmount, stockKey, purchaseOptionalText, inventoryEquivalence, compatibleInventoryUnit, convertInventoryQuantity, inventoryStructureEditable } from "./inventoryPolicy";
 describe("inventario", () => {
   it("normaliza referencias", () => expect(stockKey("  QUESO  Chédar ")).toBe("queso chedar"));
   it("no admite fracciones de bebidas ni conteos negativos", () => {
@@ -24,5 +24,32 @@ describe("inventario", () => {
     expect(purchaseAmount(240000)).toBe(240000);
     expect(() => purchaseAmount(0)).toThrow();
     expect(() => purchaseAmount(2.5)).toThrow();
+  });
+});
+
+describe("unidades y edición de inventario",()=>{
+  it("conserva la unidad base y no exige equivalencia si coincide",()=>{
+    expect(convertInventoryQuantity(1000,"ml","ml",null)).toBe(1000);
+    expect(convertInventoryQuantity(18,"g","g",null)).toBe(18);
+  });
+  it("convierte en ambas direcciones con equivalencia medida",()=>{
+    expect(convertInventoryQuantity(1000,"ml","g",920)).toBe(920);
+    expect(convertInventoryQuantity(500,"ml","g",920)).toBe(460);
+    expect(convertInventoryQuantity(920,"g","ml",920)).toBe(1000);
+    expect(convertInventoryQuantity(1,"g","ml",920)).toBe(1.087);
+  });
+  it("bloquea conversiones no verificadas y equivalencias inválidas",()=>{
+    expect(compatibleInventoryUnit("ml","g")).toBe(true);
+    expect(compatibleInventoryUnit("unidad","g")).toBe(false);
+    for(const value of [null,"",0,-1,"abc",1000001])expect(()=>convertInventoryQuantity(1000,"ml","g",value)).toThrow();
+    expect(()=>convertInventoryQuantity(1,"unidad","g",920)).toThrow();
+    expect(inventoryEquivalence("")).toBeNull();
+  });
+  it("solo permite cambios estructurales sin saldo, historial o vínculo",()=>{
+    expect(inventoryStructureEditable(0,false,false)).toBe(true);
+    expect(inventoryStructureEditable(0,true,false)).toBe(false);
+    expect(inventoryStructureEditable(0,false,true)).toBe(false);
+    expect(inventoryStructureEditable(10,false,false)).toBe(false);
+    expect(inventoryStructureEditable(-1,false,false)).toBe(false);
   });
 });

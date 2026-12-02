@@ -928,3 +928,6 @@ Movimientos y Compras sin importes comerciales. Valoración a costo promedio rec
 
 ### Inventario — preparaciones internas
 Recetas y costos, ADN, salsa configurable, integración de DoughPreparation con lotes, planificación por harina o bolas, registro atómico y valoración por costo promedio, corrección auditada restringida. ADMIN configura/revierte; Cocina contabiliza sin costos visibles. Migración aditiva 20261202020000_inventory_production; conservar backup y validar Quality CI/integración antes de desplegar. No se activa descuento de ingredientes por venta. Ver docs/INVENTORY.md; configurar referencias y cantidades reales de salsa primero.
+
+### Inventario — edición y equivalencias
+Lápiz ADMIN en tarjetas, editor compartido y unidades protegidas por historial/vínculos. Recetas y movimientos usan selector con búsqueda; conversiones G/ML por peso medido, aplicadas antes de consumir y valorar. Migración aditiva 20261202030000_inventory_unit_equivalence; ver docs/INVENTORY.md. Validación CI e integración pendientes.

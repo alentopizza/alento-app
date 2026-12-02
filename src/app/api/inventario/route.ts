@@ -6,7 +6,7 @@ import { requireStaffSession } from "@/lib/auth";
 import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
 import { assertCashDateEditable, CASH_DATE_CLOSED_ERROR, CASH_SESSION_REQUIRED_ERROR, CASH_MOVEMENT_BEFORE_OPEN_ERROR } from "@/lib/cashRegisterLock";
 import { reportOperationalIncident } from "@/lib/observability";
-import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS, stockKey, stockQuantity, stockDelta, purchaseAmount, purchaseOptionalText, inventoryEquivalence } from "@/lib/inventoryPolicy";
+import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS, stockKey, stockQuantity, stockDelta, purchaseAmount, purchaseOptionalText, inventoryEquivalence, inventoryStructureEditable } from "@/lib/inventoryPolicy";
 
 const clean = (v: unknown, max = 160) => typeof v === "string" ? v.trim().slice(0,max) : "";
 const fail = (error: string, status = 400) => NextResponse.json({error}, {status});
@@ -40,7 +40,7 @@ export async function GET() {
   ]);
   const recipeRefs=new Set<number>(),outputRefs=new Set<number>();
   for(const r of recipes){const c=r.config as {inputs?:{itemId:number}[];outputs?:{itemId:number}[]};for(const x of c.inputs??[])recipeRefs.add(x.itemId);for(const x of c.outputs??[]){recipeRefs.add(x.itemId);outputRefs.add(x.itemId);}}
-  const editableItems=items.map(({_count,beverageLink,...i})=>({...i,canChangeUnit:i.balance.isZero()&&!_count.movements&&!_count.purchases&&!_count.costBases&&!beverageLink&&!recipeRefs.has(i.id),canRename:!outputRefs.has(i.id)}));
+  const editableItems=items.map(({_count,beverageLink,...i})=>({...i,canChangeUnit:inventoryStructureEditable(Number(i.balance),Boolean(_count.movements||_count.purchases||_count.costBases),Boolean(beverageLink||recipeRefs.has(i.id))),canRename:!outputRefs.has(i.id)}));
   const pending = await prisma.inventoryPurchase.aggregate({where:{paidAt:null},_sum:{amount:true}});
   let cashPaymentAvailable = true;
   try { await assertCashDateEditable(new Date()); }
@@ -119,11 +119,12 @@ export async function POST(request: NextRequest) {
         if(!item)throw new InputError("Insumo no encontrado.");
         if(body.expectedUnit!==item.unit||body.expectedName!==item.name||body.expectedCategory!==item.category||String(body.expectedMinimum)!==item.minimum.toString()||String(body.expectedEquivalence??"")!==(item.gramsPerLiter?.toString()??""))throw new InputError("La referencia cambió. Cierra el formulario y actualiza.");
         const recipes=await tx.inventoryProductionRecipe.findMany({select:{config:true}});
-        const configs=recipes.map(r=>r.config as {inputs?:{itemId:number}[];outputs?:{itemId:number}[]});
+        const configs=recipes.map(r=>r.config as {inputs?:{itemId:number;recipeUnit?:string}[];outputs?:{itemId:number}[]});
         const output=configs.some(c=>c.outputs?.some(r=>r.itemId===itemId));
         const used=output||configs.some(c=>c.inputs?.some(r=>r.itemId===itemId));
         if(output&&name!==item.name)throw new InputError("El nombre de una preparación vinculada está protegido.");
-        if((unit!==item.unit||category!==item.category)&&(!item.balance.isZero()||item._count.movements||item._count.purchases||item._count.costBases||item.beverageLink||used))throw new InputError("No se puede cambiar la unidad o categoría de una referencia con historial o vinculaciones. Usa una equivalencia sin alterar sus registros.");
+        if((unit!==item.unit||category!==item.category)&&!inventoryStructureEditable(Number(item.balance),Boolean(item._count.movements||item._count.purchases||item._count.costBases),Boolean(item.beverageLink||used)))throw new InputError("No se puede cambiar la unidad o categoría de una referencia con historial o vinculaciones. Usa una equivalencia sin alterar sus registros.");
+        if(gramsPerLiter===null&&configs.some(c=>c.inputs?.some(r=>r.itemId===itemId&&r.recipeUnit&&r.recipeUnit!==unit)))throw new InputError("La equivalencia está en uso en una receta. No se puede eliminar mientras esté vinculada.");
         const updated=await tx.inventoryItem.update({where:{id:itemId},data:{name,key:stockKey(name),category,unit,minimum,gramsPerLiter}});
         await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_ITEM_UPDATED",entityType:"INVENTORY_ITEM",entityId:itemId,before:item,after:updated,source:"api/inventario"});
       });

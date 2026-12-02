@@ -30,10 +30,11 @@ async function saveRecipe(tx:Tx,kind:ProductionKind,body:Record<string,unknown>,
     const item=items.find(i=>i.id===input.itemId);
     const slot=INPUT_SLOTS[kind].find(s=>s.key===input.key);
     if(!item||!["Ingredientes","Suministros","Preparaciones"].includes(item.category)||!compatibleInventoryUnit(slot?.unit??item.unit,item.unit)||!["g","ml"].includes(item.unit))throw new ProductionInputError("Referencia o unidad inválida: "+(slot?.label??input.key)+".");
+    const raw=(body.inputs as {itemId:unknown;gramsPerLiter?:unknown;expectedUnit?:unknown;expectedEquivalence?:unknown}[]).find(r=>Number(r.itemId)===item.id);
+    if(raw?.expectedUnit!==undefined&&raw.expectedUnit!==item.unit)throw new Conflict("La unidad cambió. Actualiza la receta.");
     input.recipeUnit=slot?.unit??item.unit;
     if(input.recipeUnit!==item.unit){
-      const raw=(body.inputs as {itemId:unknown;gramsPerLiter?:unknown;expectedUnit?:unknown;expectedEquivalence?:unknown}[]).find(r=>Number(r.itemId)===item.id);
-      if(raw?.expectedUnit!==item.unit||String(raw.expectedEquivalence??"")!==(item.gramsPerLiter?.toString()??""))throw new Conflict("La unidad o equivalencia cambió. Actualiza la receta.");
+      if(!raw||raw.expectedUnit!==item.unit||String(raw.expectedEquivalence??"")!==(item.gramsPerLiter?.toString()??""))throw new Conflict("La unidad o equivalencia cambió. Actualiza la receta.");
       let factor:number|null;
       try{factor=inventoryEquivalence(raw.gramsPerLiter);}catch(e){throw new ProductionInputError(e instanceof Error?e.message:"Equivalencia inválida.");}
       if(factor===null)throw new ProductionInputError("Registra los gramos por litro de "+item.name+".");

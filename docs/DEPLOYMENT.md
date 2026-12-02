@@ -423,3 +423,6 @@ Consentimiento comercial separado de avisos operativos; autorización desde segu
 
 ## Migración de producción de inventario
 `20261202020000_inventory_production` agrega tablas de recetas/lotes, relación y campos de costo de movimientos, y modo de planificación de masa (default COUNTS). No importa ni modifica cantidades históricas. Debe seguir a `20261202010000_inventory_cost_basis`. Backup verificado, Quality CI y `prisma migrate deploy` en arranque de alento-app; validar /api/health y producción en entorno de prueba antes de operar. Sin variables nuevas.
+
+## Migración de equivalencias de inventario
+`20261202030000_inventory_unit_equivalence` agrega `InventoryItem.gramsPerLiter` nullable y restricción de validez; no convierte ni altera unidades o saldos existentes. Backup previo y Quality CI; arranque aplica `prisma migrate deploy`. Validar selección de aceites y edición administrativa sin movimientos. Sin variables nuevas.

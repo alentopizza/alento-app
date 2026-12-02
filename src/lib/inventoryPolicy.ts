@@ -46,3 +46,7 @@ export function convertInventoryQuantity(quantity:number,recipeUnit:string,stock
   const converted=recipeUnit==="ml"?quantity*factor/1000:quantity*1000/factor;
   return stockQuantity(Math.round(converted*1000)/1000,stockUnit);
 }
+
+export function inventoryStructureEditable(balance:number,hasHistory:boolean,linked:boolean){
+  return balance===0&&!hasHistory&&!linked;
+}

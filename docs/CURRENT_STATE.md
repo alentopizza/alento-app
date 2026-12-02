@@ -1134,3 +1134,6 @@ Ficha de Movimientos y Compras sin importes de venta. Costo promedio y valor act
 
 ### Preparaciones internas de inventario
 Recetas ADN/salsa/masa, producción transaccional, costos transferidos, integración de Cocina, reversión restringida e historial protegido. Especialidades y descuento automático de ingredientes por pedido aún no activos. Requiere migración aditiva y validación. Ver docs/INVENTORY.md.
+
+### Inventario — referencias editables
+Edición administrativa, unidad protegida cuando hay historial o vinculación, equivalencia G/ML por insumo y selector compartido de recetas/movimientos. Migración aditiva y validaciones productivas pendientes. Ver docs/INVENTORY.md.
