@@ -931,3 +931,6 @@ Recetas y costos, ADN, salsa configurable, integración de DoughPreparation con 
 
 ### Inventario — edición y equivalencias
 Lápiz ADMIN en tarjetas, editor compartido y unidades protegidas por historial/vínculos. Recetas y movimientos usan selector con búsqueda; conversiones G/ML por peso medido, aplicadas antes de consumir y valorar. Migración aditiva 20261202030000_inventory_unit_equivalence; ver docs/INVENTORY.md. Validación CI e integración pendientes.
+
+### Correctivo de compilación y agua de masa
+Proyección común de insumos/resultados en API de producción; agua de masa en ML con compatibilidad G histórica (aproximación exclusiva para agua). Sin migración adicional; verificar Quality CI y despliegue antes de continuar. Ver docs/INVENTORY.md.

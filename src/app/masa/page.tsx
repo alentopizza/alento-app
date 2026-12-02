@@ -85,12 +85,14 @@ function IngredientTile({
   name,
   percentage,
   grams,
+  unit = "G",
   accent = false,
 }: {
   icon: string;
   name: string;
   percentage: string;
   grams: number;
+  unit?: "G"|"ML";
   accent?: boolean;
 }) {
   return (
@@ -122,7 +124,7 @@ function IngredientTile({
         }`}
       >
         {formatGrams(grams)}
-        <span className="ml-1 text-xs font-bold text-neutral-400">g</span>
+        <span className="ml-1 text-xs font-bold text-neutral-400">{unit}</span>
       </div>
     </div>
   );
@@ -390,6 +392,7 @@ export default function PreparationPage() {
                         <IngredientTile
                           icon="💧"
                           name="Agua fría"
+                          unit="ML"
                           percentage="58%"
                           grams={preparation.ingredients.water}
                         />
@@ -568,6 +571,7 @@ export default function PreparationPage() {
                   <IngredientTile
                     icon="💧"
                     name="Agua fría"
+                    unit="ML"
                     percentage="58%"
                     grams={liveIngredients.water}
                   />

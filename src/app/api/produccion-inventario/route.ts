@@ -7,7 +7,7 @@ import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
 import { reportOperationalIncident } from "@/lib/observability";
 import { inventoryValuation } from "@/lib/inventoryValuation";
 import { stockKey, compatibleInventoryUnit, inventoryEquivalence, convertInventoryQuantity } from "@/lib/inventoryPolicy";
-import { INPUT_SLOTS, OUTPUTS, PRODUCTION_NAMES, productionKind, positiveId, readRecipeInputs, makeProductionPlan, allocateCents, ProductionInputError, type ProductionKind, type RecipeConfig } from "@/lib/inventoryProductionPolicy";
+import { INPUT_SLOTS, OUTPUTS, PRODUCTION_NAMES, productionKind, positiveId, productionInputUnit, readRecipeInputs, makeProductionPlan, allocateCents, ProductionInputError, type ProductionKind, type RecipeConfig } from "@/lib/inventoryProductionPolicy";
 
 type Staff=Awaited<ReturnType<typeof requireStaffSession>>;
 type Tx=Prisma.TransactionClient;
@@ -32,7 +32,7 @@ async function saveRecipe(tx:Tx,kind:ProductionKind,body:Record<string,unknown>,
     if(!item||!["Ingredientes","Suministros","Preparaciones"].includes(item.category)||!compatibleInventoryUnit(slot?.unit??item.unit,item.unit)||!["g","ml"].includes(item.unit))throw new ProductionInputError("Referencia o unidad inválida: "+(slot?.label??input.key)+".");
     const raw=(body.inputs as {itemId:unknown;gramsPerLiter?:unknown;expectedUnit?:unknown;expectedEquivalence?:unknown}[]).find(r=>Number(r.itemId)===item.id);
     if(raw?.expectedUnit!==undefined&&raw.expectedUnit!==item.unit)throw new Conflict("La unidad cambió. Actualiza la receta.");
-    input.recipeUnit=slot?.unit??item.unit;
+    input.recipeUnit=productionInputUnit(kind,input.key,item.unit);
     if(input.recipeUnit!==item.unit){
       if(!raw||raw.expectedUnit!==item.unit||String(raw.expectedEquivalence??"")!==(item.gramsPerLiter?.toString()??""))throw new Conflict("La unidad o equivalencia cambió. Actualiza la receta.");
       let factor:number|null;
@@ -86,7 +86,7 @@ async function buildPlan(tx:Tx,kind:ProductionKind,body:Record<string,unknown>){
   for(const row of plan.inputs){
     const item=items.find(i=>i.id===row.itemId)!;
     const configured=config.inputs.find(r=>r.itemId===row.itemId)!;
-    const recipeUnit=INPUT_SLOTS[kind].find(s=>s.key===configured.key)?.unit??configured.recipeUnit??item.unit;
+    const recipeUnit=productionInputUnit(kind,configured.key,item.unit,configured.recipeUnit??item.unit);
     let converted:number;
     try{converted=convertInventoryQuantity(row.quantity,recipeUnit,item.unit,item.gramsPerLiter?.toString()??null);}catch(e){throw new ProductionInputError(item.name+": "+(e instanceof Error?e.message:"Conversión inválida."));}
     const quantity=new Prisma.Decimal(converted);
@@ -108,10 +108,14 @@ async function buildPlan(tx:Tx,kind:ProductionKind,body:Record<string,unknown>){
   const snapshot={kind,revision:recipe.revision,doughId:dough?.id??null,inputs,outputs,totalCost};
   return {snapshot,previewHash:hash(snapshot)};
 }
+// Proyección de los únicos campos operativos autorizados para Cocina.
+// Acepta tanto insumos como resultados, incluidos snapshots históricos.
+function publicProductionRow(row:{itemId:number;name:string;unit:string;quantity:string;balance:string}){
+  return {itemId:row.itemId,name:row.name,unit:row.unit,quantity:row.quantity,balance:row.balance};
+}
 function visiblePlan(plan:Awaited<ReturnType<typeof buildPlan>>,admin:boolean){
   const {snapshot,previewHash}=plan;
-  const omit=(row:{itemId:number;name:string;unit:string;quantity:string;balance:string})=>({itemId:row.itemId,name:row.name,unit:row.unit,quantity:row.quantity,balance:row.balance});
-  return {previewHash,completeCost:snapshot.totalCost!==null,inputs:admin?snapshot.inputs:snapshot.inputs.map(omit),outputs:admin?snapshot.outputs:snapshot.outputs.map(omit),totalCost:admin?snapshot.totalCost:null};
+  return {previewHash,completeCost:snapshot.totalCost!==null,inputs:admin?snapshot.inputs:snapshot.inputs.map(publicProductionRow),outputs:admin?snapshot.outputs:snapshot.outputs.map(publicProductionRow),totalCost:admin?snapshot.totalCost:null};
 }
 type BatchSnapshot=Awaited<ReturnType<typeof buildPlan>>["snapshot"];
 async function reverseBatch(tx:Tx,body:Record<string,unknown>,staff:Staff){
@@ -155,7 +159,7 @@ export async function GET(){
       prisma.inventoryProductionBatch.findMany({take:50,orderBy:{id:"desc"},select:{id:true,kind:true,createdAt:true,actorName:true,totalCost:true,snapshot:true,doughPreparationId:true,reversedAt:true,reversalReason:true}}),
     ]);
     const items=admin?await prisma.inventoryItem.findMany({orderBy:{name:"asc"},select:{id:true,name:true,category:true,unit:true,balance:true,gramsPerLiter:true}}):[];
-    return json({admin,recipes,items,batches:admin?batches:batches.map(b=>{const snapshot=b.snapshot as unknown as BatchSnapshot;const safe=(r:BatchSnapshot["inputs"][number])=>({itemId:r.itemId,name:r.name,unit:r.unit,quantity:r.quantity,balance:r.balance});return {id:b.id,kind:b.kind,createdAt:b.createdAt,actorName:b.actorName,doughPreparationId:b.doughPreparationId,reversedAt:b.reversedAt,reversalReason:b.reversalReason,snapshot:{inputs:snapshot.inputs.map(safe),outputs:snapshot.outputs.map(safe)}};})});
+    return json({admin,recipes,items,batches:admin?batches:batches.map(b=>{const snapshot=b.snapshot as unknown as BatchSnapshot;return {id:b.id,kind:b.kind,createdAt:b.createdAt,actorName:b.actorName,doughPreparationId:b.doughPreparationId,reversedAt:b.reversedAt,reversalReason:b.reversalReason,snapshot:{inputs:snapshot.inputs.map(publicProductionRow),outputs:snapshot.outputs.map(publicProductionRow)}};})});
   }catch{
     await reportOperationalIncident({level:"ERROR",category:"INVENTORY",code:"PRODUCTION_READ_FAILED",message:"No fue posible consultar producción.",source:"api/produccion-inventario"});
     return fail("No fue posible consultar las preparaciones.",500);

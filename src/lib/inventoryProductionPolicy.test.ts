@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { makeProductionPlan, allocateCents, readRecipeInputs, INPUT_SLOTS, OUTPUTS, type ProductionKind, type RecipeConfig } from "./inventoryProductionPolicy";
+import { makeProductionPlan, allocateCents, readRecipeInputs, productionInputUnit, INPUT_SLOTS, OUTPUTS, type ProductionKind, type RecipeConfig } from "./inventoryProductionPolicy";
 import { calculatePreparation } from "./doughRecipe";
+import { convertInventoryQuantity } from "./inventoryPolicy";
 
 const config=(kind:ProductionKind):RecipeConfig=>({inputs:INPUT_SLOTS[kind].map((s,i)=>({key:s.key,itemId:i+1,quantity:kind==="SAUCE"?(s.key==="tomato"?4000:100):null})),outputs:OUTPUTS[kind].map((s,i)=>({key:s.key,itemId:100+i}))});
 describe("recetas de preparaciones",()=>{
@@ -26,6 +27,18 @@ describe("recetas de preparaciones",()=>{
     expect(p.totalWeightGrams).toBe(19000);
     expect(calculatePreparation({personal:110,inputMode:"FLOUR",flourGrams:12500}).valid).toBe(false);
     expect(calculatePreparation({personal:1,mediana:1,grande:1,extra:1}).totalWeightGrams).toBe(1935);
+  });
+  it("usa ML para el agua de masa y conserva referencias históricas en G",()=>{
+    expect(INPUT_SLOTS.DOUGH.find(s=>s.key==="water")?.unit).toBe("ml");
+    const p=calculatePreparation({personal:100,inputMode:"FLOUR",flourGrams:12500});
+    expect(p.water).toBe(7250);
+    for(const unit of ["g","ml"]){
+      expect(productionInputUnit("DOUGH","water",unit)).toBe(unit);
+      expect(convertInventoryQuantity(p.water,productionInputUnit("DOUGH","water",unit),unit,null)).toBe(7250);
+    }
+    expect(productionInputUnit("ADN","oil","g")).toBe("ml");
+    expect(()=>convertInventoryQuantity(1000,productionInputUnit("ADN","oil","g"),"g",null)).toThrow();
+    expect(productionInputUnit("DOUGH","flour","ml")).toBe("g");
   });
   it("consume la receta guardada y contabiliza solo las bolas aprovechables",()=>{
     const counts={personal:2,mediana:1,grande:0,extra:0};

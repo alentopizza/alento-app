@@ -9,13 +9,18 @@ export const PRODUCTION_NAMES={ADN:"ADN Alentó",SAUCE:"Salsa de tomate preparad
 export const INPUT_SLOTS={
   ADN:[{key:"oil",label:"Aceite",unit:"ml"},{key:"oregano",label:"Orégano en polvo",unit:"g"},{key:"garlic",label:"Ajo en polvo",unit:"g"}],
   SAUCE:[{key:"tomato",label:"Pasta de tomate comprada",unit:"g"},{key:"oil",label:"Aceite",unit:"ml"},{key:"sugar",label:"Azúcar",unit:"g"},{key:"salt",label:"Sal",unit:"g"}],
-  DOUGH:[{key:"flour",label:"Harina",unit:"g"},{key:"water",label:"Agua",unit:"g"},{key:"adn",label:"ADN Alentó",unit:"g"},{key:"sugar",label:"Azúcar",unit:"g"},{key:"salt",label:"Sal",unit:"g"},{key:"yeast",label:"Levadura",unit:"g"}],
+  DOUGH:[{key:"flour",label:"Harina",unit:"g"},{key:"water",label:"Agua",unit:"ml"},{key:"adn",label:"ADN Alentó",unit:"g"},{key:"sugar",label:"Azúcar",unit:"g"},{key:"salt",label:"Sal",unit:"g"},{key:"yeast",label:"Levadura",unit:"g"}],
 };
 export const OUTPUTS={
   ADN:[{key:"adn",name:"ADN Alentó",unit:"g",weight:1}],
   SAUCE:[{key:"sauce",name:"Salsa de tomate preparada",unit:"g",weight:1}],
   DOUGH:[{key:"personal",name:"Masa personal",unit:"unidad",weight:SIZES.personal},{key:"mediana",name:"Masa mediana",unit:"unidad",weight:SIZES.mediana},{key:"grande",name:"Masa grande",unit:"unidad",weight:SIZES.grande},{key:"extra",name:"Masa extra grande",unit:"unidad",weight:SIZES.extra}],
 };
+// El agua potable de la masa conserva la cantidad de hidratación en masa; para ML se usa la equivalencia operativa aproximada 1 G = 1 ML. Las referencias históricas en G conservan su unidad y cantidad. No aplica a aceites ni otros líquidos.
+export function productionInputUnit(kind:ProductionKind,key:string,stockUnit:string,fallback=stockUnit){
+  if(kind==="DOUGH"&&key==="water"&&(stockUnit==="g"||stockUnit==="ml"))return stockUnit;
+  return INPUT_SLOTS[kind].find(s=>s.key===key)?.unit??fallback;
+}
 export type RecipeInput={key:string;itemId:number;quantity:number|null;recipeUnit?:string};
 export type RecipeConfig={inputs:RecipeInput[];outputs:{key:string;itemId:number}[]};
 export type DoughSource={id:number;counts:Record<string,number>;ingredients:Record<string,number>};
