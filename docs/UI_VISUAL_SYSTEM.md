@@ -276,3 +276,6 @@ Reutilizar InventoryDialog e InventoryItemPicker. Los selectores de referencias 
 
 ### Preparación de Cocina
 Aprovechar el ancho útil con tarjetas alineadas, pesos oficiales visibles, historial compacto y estados explícitos de borrador/lote/revertido. Acciones destructivas separadas, confirmadas y restringidas; usar InventoryDialog y las notificaciones flotantes existentes. Mantener navegación y marca reales, no recrear elementos del mockup.
+
+### Gramajes operativos de masa
+Mostrar cantidades principales legibles en G/ML, sin decimales desde una unidad, y conservar precisión de dosis pequeñas. Indicar aproximación; en revisión y detalle de lote mostrar también el consumo exacto si difiere. Mantener porcentajes y saldos con su precisión propia. Usar tarjetas de tamaños en negro/amarillo, resumen de peso en G/KG e iconografía de ingredientes; conservar el diálogo compartido y sus acciones accesibles.

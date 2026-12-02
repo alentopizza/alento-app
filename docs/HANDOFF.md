@@ -940,3 +940,6 @@ Rediseño de /masa conforme propuesta aprobada: tres tarjetas, tamaños, tabla d
 
 ### Correctivo de consulta de lotes
 El build de 75ace0e falló en la inferencia de argumentos de Prisma. Se uniforma la consulta sin cambiar el contrato de GET y se agregan pruebas de regresión; se limpia el mock de DELETE entre casos. Sin migraciones. Confirmar build completo del nuevo commit antes de desplegar en EasyPanel. Ver docs/INVENTORY.md.
+
+### Cocina — presentación de gramajes
+Modal de masa según propuesta aprobada: tarjetas de tamaños, resumen G/KG, ingredientes con cantidades redondeadas para pesaje, precisión exacta en revisión/detalle cuando difiere y excepción para dosis inferiores a 1. Solo UI y pruebas; fórmula, API y valoración intactas. Ver docs/INVENTORY.md. Validar build y responsive antes del despliegue.
