@@ -25,12 +25,14 @@ function serialize(item: {
   sugarGrams: unknown;
   saltGrams: unknown;
   yeastGrams: unknown;
+  inputMode:string;
   productionBatch?: {id:number;reversedAt:Date|null}|null;
 }) {
   return {
     id: item.id,
     productionBatchId:item.productionBatch?.id??null,
     productionReversed:Boolean(item.productionBatch?.reversedAt),
+    inputMode:item.inputMode,
     createdAt: item.createdAt.toISOString(),
     createdByName: item.createdByName,
     counts: {
@@ -99,6 +101,8 @@ export async function POST(request: NextRequest) {
       extra,
       totalBalls,
       totalWeightGrams,
+      inputMode,
+      valid,
       flour,
       water,
       adn,
@@ -107,9 +111,9 @@ export async function POST(request: NextRequest) {
       yeast,
     } = calculatePreparation(body ?? {});
 
-    if (totalBalls <= 0) {
+    if (!valid) {
       return NextResponse.json(
-        { error: "Agrega por lo menos una bola a la preparación." },
+        { error: "Verifica las cantidades de bolas y que su peso no supere el rendimiento de la harina." },
         { status: 400 },
       );
     }
@@ -124,6 +128,7 @@ export async function POST(request: NextRequest) {
         extraLargeCount: extra,
         totalBalls,
         totalWeightGrams,
+        inputMode,
         hydrationPct: RECIPE.hydration * 100,
         adnPct: RECIPE.adn * 100,
         sugarPct: RECIPE.sugar * 100,
@@ -180,6 +185,8 @@ export async function PATCH(request: NextRequest) {
       extra,
       totalBalls,
       totalWeightGrams,
+      inputMode,
+      valid,
       flour,
       water,
       adn,
@@ -188,9 +195,9 @@ export async function PATCH(request: NextRequest) {
       yeast,
     } = calculatePreparation(body ?? {});
 
-    if (totalBalls <= 0) {
+    if (!valid) {
       return NextResponse.json(
-        { error: "Agrega por lo menos una bola a la preparación." },
+        { error: "Verifica las cantidades de bolas y que su peso no supere el rendimiento de la harina." },
         { status: 400 },
       );
     }
@@ -207,6 +214,7 @@ export async function PATCH(request: NextRequest) {
         extraLargeCount: extra,
         totalBalls,
         totalWeightGrams,
+        inputMode,
         hydrationPct: RECIPE.hydration * 100,
         adnPct: RECIPE.adn * 100,
         sugarPct: RECIPE.sugar * 100,

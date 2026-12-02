@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { SIZES, RECIPE as DOUGH_RECIPE, FACTOR as DOUGH_FACTOR } from "@/lib/doughRecipe";
+import { SIZES, calculatePreparation } from "@/lib/doughRecipe";
 import { ProductionWorkspace, ProductionLotDialog } from "@/components/InventoryProduction";
 import { InventoryToast } from "@/components/InventoryOverlays";
 
@@ -22,6 +22,7 @@ type DoughPreparation = {
   id: number;
   productionBatchId:number|null;
   productionReversed:boolean;
+  inputMode:string;
   createdAt: string;
   createdByName: string;
   counts: DoughCounts;
@@ -129,6 +130,8 @@ function IngredientTile({
 
 export default function PreparationPage() {
   const [counts, setCounts] = useState<DoughCounts>(EMPTY_COUNTS);
+  const [inputMode,setInputMode]=useState<"COUNTS"|"FLOUR">("COUNTS");
+  const [flourGrams,setFlourGrams]=useState("");
   const [preparations, setPreparations] = useState<DoughPreparation[]>([]);
   const [loading, setLoading] = useState(true);
   const [formOpen, setFormOpen] = useState(false);
@@ -140,54 +143,10 @@ export default function PreparationPage() {
   const dismissNotice=useCallback(()=>setNotice(""),[]);
   const [error, setError] = useState("");
 
-  const totalBalls = useMemo(
-    () => PIZZA_SIZES.reduce((sum, size) => sum + counts[size.key], 0),
-    [counts],
-  );
-
-  const totalWeightGrams = useMemo(
-    () =>
-      PIZZA_SIZES.reduce(
-        (sum, size) => sum + counts[size.key] * size.weight,
-        0,
-      ),
-    [counts],
-  );
-
-  const liveIngredients = useMemo<DoughIngredients>(() => {
-    if (totalWeightGrams <= 0) {
-      return {
-        flour: 0,
-        water: 0,
-        adn: 0,
-        sugar: 0,
-        salt: 0,
-        yeast: 0,
-      };
-    }
-
-    const flour = totalWeightGrams / DOUGH_FACTOR;
-
-    return {
-      flour,
-      water: flour * DOUGH_RECIPE.hydration,
-      adn: flour * DOUGH_RECIPE.adn,
-      sugar: flour * DOUGH_RECIPE.sugar,
-      salt: flour * DOUGH_RECIPE.salt,
-      yeast: flour * DOUGH_RECIPE.yeast,
-    };
-  }, [totalWeightGrams]);
-
-  const liveIngredientSum = useMemo(
-    () =>
-      liveIngredients.flour +
-      liveIngredients.water +
-      liveIngredients.adn +
-      liveIngredients.sugar +
-      liveIngredients.salt +
-      liveIngredients.yeast,
-    [liveIngredients],
-  );
+  const calculation=useMemo(()=>calculatePreparation({...counts,inputMode,flourGrams}),[counts,inputMode,flourGrams]);
+  const {totalBalls,totalWeightGrams,theoreticalWeightGrams}=calculation;
+  const liveIngredients:DoughIngredients=calculation;
+  const liveIngredientSum=liveIngredients.flour+liveIngredients.water+liveIngredients.adn+liveIngredients.sugar+liveIngredients.salt+liveIngredients.yeast;
 
   async function loadPreparations() {
     setLoading(true);
@@ -217,6 +176,7 @@ export default function PreparationPage() {
   }
 
   function openNewPreparation() {
+    setInputMode("COUNTS");setFlourGrams("");
     setEditingPreparation(null);
     setCounts({ ...EMPTY_COUNTS });
     setError("");
@@ -224,6 +184,7 @@ export default function PreparationPage() {
   }
 
   function openEditPreparation(preparation: DoughPreparation) {
+    setInputMode(preparation.inputMode==="FLOUR"?"FLOUR":"COUNTS");setFlourGrams(String(preparation.ingredients.flour));
     setEditingPreparation(preparation);
     setCounts({ ...preparation.counts });
     setError("");
@@ -241,8 +202,8 @@ export default function PreparationPage() {
   async function submitPreparation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (totalBalls <= 0) {
-      setError("Agrega por lo menos una bola para guardar la preparación.");
+    if (!calculation.valid) {
+      setError("Verifica las cantidades de bolas y que su peso no supere el rendimiento de la harina.");
       return;
     }
 
@@ -257,7 +218,7 @@ export default function PreparationPage() {
         {
           method: editingPreparation ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(counts),
+          body: JSON.stringify({...counts,inputMode,flourGrams}),
         },
       );
       const data = await response.json();
@@ -466,7 +427,7 @@ export default function PreparationPage() {
                               Comprobación de masa
                             </p>
                             <p className="mt-1 text-sm font-black text-neutral-950">
-                              {formatGrams(ingredientSum)} g calculados = {formatGrams(preparation.totalWeightGrams)} g solicitados
+                              {formatGrams(ingredientSum)} G de ingredientes · {formatGrams(preparation.totalWeightGrams)} G planificados
                             </p>
                           </div>
                           <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[10px] font-black text-emerald-700">
@@ -509,7 +470,7 @@ export default function PreparationPage() {
                   Cantidad de bolas y receta
                 </h2>
                 <p className="mt-1 text-sm text-neutral-500">
-                  Ingresa la cantidad de bolas para calcular los ingredientes necesarios.
+                  Calcula por cantidad de bolas o a partir del peso de harina disponible.
                 </p>
               </div>
               <button
@@ -523,6 +484,7 @@ export default function PreparationPage() {
             </div>
 
             <div className="max-h-[68vh] space-y-4 overflow-y-auto p-5 md:p-6">
+              <div className="grid gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 sm:grid-cols-2"><label className="alento-ui-control"><span className="mb-1 block alento-ui-label uppercase">Planificar por</span><select value={inputMode} onChange={e=>setInputMode(e.target.value==="FLOUR"?"FLOUR":"COUNTS")} className="min-h-11 w-full rounded-xl border border-neutral-200 bg-white px-3"><option value="COUNTS">Cantidad de bolas</option><option value="FLOUR">Cantidad de harina</option></select></label>{inputMode==="FLOUR"&&<label className="alento-ui-control"><span className="mb-1 block alento-ui-label uppercase">Harina disponible (G)</span><input type="number" min="0.001" step="0.001" required value={flourGrams} onChange={e=>setFlourGrams(e.target.value)} className="min-h-11 w-full rounded-xl border border-neutral-200 bg-white px-3" placeholder="Ej. 12500"/></label>}{inputMode==="FLOUR"&&<div className="sm:col-span-2 alento-ui-body text-neutral-700">Rendimiento teórico: <strong>{formatGrams(theoreticalWeightGrams)} G</strong> · Peso planificado: <strong>{formatGrams(totalWeightGrams)} G</strong> · {theoreticalWeightGrams>=totalWeightGrams?"Por distribuir: "+formatGrams(theoreticalWeightGrams-totalWeightGrams)+" G":"Supera el rendimiento disponible"}. Confirma las porciones reales; la diferencia sin porcionar se considera rendimiento no aprovechado al contabilizar.</div>}</div>
               {PIZZA_SIZES.map((size) => (
                 <div
                   key={size.key}
@@ -642,7 +604,7 @@ export default function PreparationPage() {
                       Comprobación
                     </span>
                     <b className="text-[11px] text-neutral-800">
-                      {formatGrams(liveIngredientSum)} g calculados = {formatGrams(totalWeightGrams)} g solicitados
+                      {formatGrams(liveIngredientSum)} G de ingredientes · {formatGrams(totalWeightGrams)} G planificados
                     </b>
                   </div>
                 </div>
@@ -670,7 +632,7 @@ export default function PreparationPage() {
               </button>
               <button
                 type="submit"
-                disabled={saving || totalBalls <= 0}
+                disabled={saving || !calculation.valid}
                 className="rounded-2xl bg-[var(--brand-red)] px-6 py-3 text-sm font-black text-white shadow-[0_10px_22px_rgba(229,28,17,.2)] disabled:bg-neutral-300 disabled:shadow-none"
               >
                 {saving

@@ -40,7 +40,12 @@ export function calculatePreparation(body: Record<string, unknown>) {
     grande * SIZES.grande +
     extra * SIZES.extra;
 
-  const flour = totalWeightGrams / FACTOR;
+  const inputMode=body.inputMode==="FLOUR"?"FLOUR":"COUNTS";
+  const supplied=typeof body.flourGrams==="number"||typeof body.flourGrams==="string"?Number(body.flourGrams):NaN;
+  const flourValid=Number.isFinite(supplied)&&supplied>0&&supplied<=1e9&&Math.abs(supplied*1000-Math.round(supplied*1000))<0.0001;
+  const flour=inputMode==="FLOUR"?(flourValid?supplied:0):totalWeightGrams/FACTOR;
+  const theoreticalWeightGrams=flour*FACTOR;
+  const valid=totalBalls>0&&Number.isSafeInteger(totalBalls)&&Number.isSafeInteger(totalWeightGrams)&&totalWeightGrams<=1e9&&(inputMode==="COUNTS"||flourValid&&totalWeightGrams<=theoreticalWeightGrams+0.0001);
   const water = flour * RECIPE.hydration;
   const adn = flour * RECIPE.adn;
   const sugar = flour * RECIPE.sugar;
@@ -54,6 +59,9 @@ export function calculatePreparation(body: Record<string, unknown>) {
     extra,
     totalBalls,
     totalWeightGrams,
+    inputMode,
+    theoreticalWeightGrams,
+    valid,
     flour,
     water,
     adn,

@@ -907,6 +907,7 @@ model DoughPreparation {
   extraLargeCount  Int      @default(0)
   totalBalls       Int
   totalWeightGrams Int
+  inputMode        String @default("COUNTS")
   hydrationPct     Decimal  @db.Decimal(5, 2)
   adnPct           Decimal  @db.Decimal(5, 2)
   sugarPct         Decimal  @db.Decimal(5, 2)

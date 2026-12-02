@@ -25,3 +25,5 @@ CREATE INDEX "InventoryMovement_productionBatchId_idx" ON "InventoryMovement"("p
 
 ALTER TABLE "InventoryMovement" ADD COLUMN "productionRestoreCost" DECIMAL(38,12);
 ALTER TABLE "InventoryProductionBatch" ADD COLUMN "reversedAt" TIMESTAMP(3), ADD COLUMN "reversedById" INTEGER, ADD COLUMN "reversalReason" TEXT;
+
+ALTER TABLE "DoughPreparation" ADD COLUMN "inputMode" TEXT NOT NULL DEFAULT 'COUNTS';
