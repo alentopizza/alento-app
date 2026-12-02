@@ -24,7 +24,7 @@ async function request<T>(body?:Record<string,unknown>):Promise<T>{
   const res=await fetch("/api/inventario/recetas-pizza",body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"}:{cache:"no-store"});
   const data=await res.json();if(!res.ok)throw new Error(data.error||"No fue posible completar la operación.");return data as T;
 }
-function RecipeEditor({data,size,kind,target,onSaved,onDirty}:{data:Data;size:Size;kind:PizzaRecipeKind;target:Target;onSaved:(message:string)=>Promise<void>;onDirty:(dirty:boolean)=>void}){
+function RecipeEditor({data,size,kind,target,onSaved,onDirty,onBusy}:{data:Data;size:Size;kind:PizzaRecipeKind;target:Target;onSaved:(message:string)=>Promise<void>;onDirty:(dirty:boolean)=>void;onBusy:(busy:boolean)=>void}){
   const existing=data.recipes.find(r=>r.key===keyFor(kind,size.id,target.id));
   const base=data.recipes.find(r=>r.key===keyFor("BASE",size.id,0));
   const inherited=kind==="FLAVOR"?base?.lines??[]:[];
@@ -40,14 +40,14 @@ function RecipeEditor({data,size,kind,target,onSaved,onDirty}:{data:Data;size:Si
   function add(item?:RecipeLine){invalidate();setRows(r=>[...r,item?{...item,itemId:String(item.itemId),quantity:String(item.quantity),mode:"REPLACE",rowKey:next.current++}:{itemId:"",quantity:"",unit:"",condition:"ALL",mode:"ADD",phase:"PRODUCTION",rowKey:next.current++}]);}
   function remove(id:number){invalidate();setRows(r=>r.filter(x=>x.rowKey!==id));}
   async function run(action:"SAVE"|"ESTIMATE"){
-    if(lock.current)return;lock.current=true;setBusy(true);setError("");
+    if(lock.current)return;lock.current=true;setBusy(true);onBusy(true);setError("");
     try{
       const lines=rows.map(({itemId,quantity,unit,condition,mode,phase})=>({itemId,quantity,unit,condition,mode,phase}));
       const body={action,kind,sizeId:size.id,targetId:target.id,revision:existing?.revision??0,baseRevision:base?.revision??0,lines,confirmed,channel};
       if(action==="ESTIMATE")setEstimate(await request<Estimate>(body));
       else{await request(body);onDirty(false);await onSaved(confirmed?"Receta confirmada. Sin descuentos de inventario.":"Borrador guardado correctamente.");}
     }catch(e){setError(e instanceof Error?e.message:"No se pudo completar la operación.");}
-    finally{lock.current=false;setBusy(false);}
+    finally{lock.current=false;setBusy(false);onBusy(false);}
   }
   const name=kind==="BASE"?"Base de pizza "+size.name:target.name+" · "+size.name;
   const available=data.items.filter(i=>eligibleRecipeItem(i)&&(!data.doughIds.includes(i.id)||kind==="BASE"&&i.id===size.doughId));
@@ -96,6 +96,7 @@ export function InventoryPizzaRecipes({onChanged}:{onChanged:()=>void}){
   const [data,setData]=useState<Data|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[notice,setNotice]=useState("");
   const [kind,setKind]=useState<PizzaRecipeKind>("BASE"),[sizeId,setSizeId]=useState(0),[targetId,setTargetId]=useState(0),[dirty,setDirty]=useState(false);
   const [version,setVersion]=useState(0);
+  const [editorBusy,setEditorBusy]=useState(false);
   const dismiss=useCallback(()=>setNotice(""),[]);
   const load=useCallback(async()=>{
     setLoading(true);setError("");
@@ -104,22 +105,23 @@ export function InventoryPizzaRecipes({onChanged}:{onChanged:()=>void}){
     finally{setLoading(false);}
   },[]);
   useEffect(()=>{void load();},[load]);
-  function navigate(fn:()=>void){if(dirty&&!window.confirm("Tienes cambios sin guardar. ¿Deseas descartarlos?"))return;setDirty(false);fn();}
+  function navigate(fn:()=>void){if(editorBusy||loading)return;if(dirty&&!window.confirm("Tienes cambios sin guardar. ¿Deseas descartarlos?"))return;setDirty(false);fn();}
   const size=data?.sizes.find(s=>s.id===sizeId)??data?.sizes[0];
   const targets=kind==="BASE"?[{id:0,name:"Base"}]:kind==="FLAVOR"?data?.flavors??[]:kind==="MODIFIER"?data?.modifiers??[]:(data?.crusts??[]).filter(c=>c.prices.some(p=>p.sizeId===size?.id));
   const target=targets.find(t=>t.id===targetId)??targets[0];
   const tabs=[{kind:"BASE",name:"Bases por tamaño",Icon:Layers3},{kind:"FLAVOR",name:"Recetas de especialidades",Icon:Pizza},{kind:"MODIFIER",name:"Adicionales",Icon:Plus},{kind:"CRUST",name:"Bordes",Icon:Package}] as const;
   async function saved(message:string){setNotice(message);await load();onChanged();}
   return <section className="min-w-0 space-y-3">
-    <header className="space-y-3 rounded-xl border border-neutral-200 bg-white p-3 sm:p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-3"><span className="rounded-xl bg-red-50 p-3 text-red-700"><Pizza size={24}/></span><div><h2 className="alento-ui-title uppercase">Especialidades</h2><p className="alento-ui-body text-neutral-600">Define bases, ingredientes y costos antes de activar descuentos.</p></div></div><button type="button" disabled={loading} className={button} onClick={()=>navigate(()=>void load())}><RefreshCcw size={16}/>Actualizar</button></div><nav aria-label="Tipos de receta" className="flex flex-wrap gap-2">{tabs.map(t=><button key={t.kind} type="button" aria-pressed={kind===t.kind} disabled={loading} className={button+(kind===t.kind?" !border-amber-400 !bg-[#ffcc00]":"")} onClick={()=>navigate(()=>{setKind(t.kind);setTargetId(0);})}><t.Icon size={17}/>{t.name}</button>)}</nav></header>
+    <header className="space-y-3 rounded-xl border border-neutral-200 bg-white p-3 sm:p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-3"><span className="rounded-xl bg-red-50 p-3 text-red-700"><Pizza size={24}/></span><div><h2 className="alento-ui-title uppercase">Especialidades</h2><p className="alento-ui-body text-neutral-600">Define bases, ingredientes y costos antes de activar descuentos.</p></div></div><button type="button" disabled={loading||editorBusy} className={button} onClick={()=>navigate(()=>void load())}><RefreshCcw size={16}/>Actualizar</button></div><nav aria-label="Tipos de receta" className="flex flex-wrap gap-2">{tabs.map(t=><button key={t.kind} type="button" aria-pressed={kind===t.kind} disabled={loading||editorBusy} className={button+(kind===t.kind?" !border-amber-400 !bg-[#ffcc00]":"")} onClick={()=>navigate(()=>{setKind(t.kind);setTargetId(0);})}><t.Icon size={17}/>{t.name}</button>)}</nav></header>
     {error&&<p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 alento-ui-body text-red-800">{error}</p>}
     {loading?<p role="status" className="rounded-xl bg-white p-4 alento-ui-body">Consultando catálogo y recetas…</p>:data&&<>
       <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">{data.sizes.map(s=>{
         const ready=data.recipes.some(r=>r.key===keyFor("BASE",s.id,0)&&r.confirmed);
-        return <button key={s.id} type="button" aria-pressed={size?.id===s.id} onClick={()=>navigate(()=>{setSizeId(s.id);setTargetId(0);})} className={"overflow-hidden rounded-xl border-2 bg-white text-left shadow-sm "+(size?.id===s.id?"border-[#ffcc00]":"border-neutral-200")}><div className="flex items-center gap-2 bg-neutral-950 p-3 text-white"><Pizza size={25} className="shrink-0 text-[#ffcc00]"/><div><p className="alento-ui-status uppercase">{s.name}</p><p className="alento-ui-label text-[#ffcc00]">{s.diameterCm} CM{s.weight!=null?" · "+s.weight+" G":""}</p></div></div><div className={"flex items-center gap-1.5 p-2 alento-ui-label uppercase "+(ready?"text-emerald-800":"text-amber-800")}>{ready?<CheckCircle2 size={15}/>:<ChefHat size={15}/>} {ready?"Base confirmada":"Base por configurar"}</div></button>;
+        return <button key={s.id} type="button" aria-pressed={size?.id===s.id} disabled={editorBusy} onClick={()=>navigate(()=>{setSizeId(s.id);setTargetId(0);})} className={"overflow-hidden rounded-xl border-2 bg-white text-left shadow-sm "+(size?.id===s.id?"border-[#ffcc00]":"border-neutral-200")}><div className="flex items-center gap-2 bg-neutral-950 p-3 text-white"><Pizza size={25} className="shrink-0 text-[#ffcc00]"/><div><p className="alento-ui-status uppercase">{s.name}</p><p className="alento-ui-label text-[#ffcc00]">{s.diameterCm} CM{s.weight!=null?" · "+s.weight+" G":""}</p></div></div><div className={"flex items-center gap-1.5 p-2 alento-ui-label uppercase "+(ready?"text-emerald-800":"text-amber-800")}>{ready?<CheckCircle2 size={15}/>:<ChefHat size={15}/>} {ready?"Base confirmada":"Base por configurar"}</div></button>;
       })}</div>
-      {kind!=="BASE"&&<div className="rounded-xl border border-neutral-200 bg-white p-3"><label><span className={label}>Seleccionar {kind==="FLAVOR"?"especialidad":kind==="MODIFIER"?"adicional":"borde"}</span><select className={field+" mt-1"} value={target?.id??""} onChange={e=>navigate(()=>setTargetId(Number(e.target.value)))}>{!targets.length&&<option value="">No hay opciones disponibles</option>}{targets.map(t=><option key={t.id} value={t.id}>{t.name} · {data.recipes.some(r=>r.key===keyFor(kind,size?.id??0,t.id)&&r.confirmed)?"CONFIRMADA":"PENDIENTE"}</option>)}</select></label></div>}
-      {size&&target?<RecipeEditor key={keyFor(kind,size.id,target.id)+":"+version} data={data} size={size} kind={kind} target={target} onSaved={saved} onDirty={setDirty}/>:<p className="rounded-xl border border-neutral-200 bg-white p-4 alento-ui-body text-neutral-600">No hay tamaños o productos activos para configurar.</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-white p-3"><div><p className="alento-ui-status uppercase">Avance de configuración</p><p className="alento-ui-body text-neutral-600">Recetas confirmadas para el tamaño seleccionado; no implica activar consumo.</p></div><div className="flex flex-wrap gap-2">{([{kind:"BASE",name:"Base",targets:[{id:0}]},{kind:"FLAVOR",name:"Especialidades",targets:data.flavors},{kind:"MODIFIER",name:"Adicionales",targets:data.modifiers},{kind:"CRUST",name:"Bordes",targets:data.crusts.filter(c=>c.prices.some(p=>p.sizeId===size?.id))}] as const).map(g=><span key={g.kind} className="rounded-lg bg-neutral-100 px-3 py-2 alento-ui-control">{g.name} <strong>{g.targets.filter(t=>data.recipes.some(r=>r.key===keyFor(g.kind,size?.id??0,t.id)&&r.confirmed)).length}/{g.targets.length}</strong></span>)}</div></div>
+      {kind!=="BASE"&&<div className="rounded-xl border border-neutral-200 bg-white p-3"><label><span className={label}>Seleccionar {kind==="FLAVOR"?"especialidad":kind==="MODIFIER"?"adicional":"borde"}</span><select className={field+" mt-1"} value={target?.id??""} disabled={editorBusy} onChange={e=>navigate(()=>setTargetId(Number(e.target.value)))}>{!targets.length&&<option value="">No hay opciones disponibles</option>}{targets.map(t=><option key={t.id} value={t.id}>{t.name} · {data.recipes.some(r=>r.key===keyFor(kind,size?.id??0,t.id)&&r.confirmed)?"CONFIRMADA":"PENDIENTE"}</option>)}</select></label></div>}
+      {size&&target?<RecipeEditor key={keyFor(kind,size.id,target.id)+":"+version} data={data} size={size} kind={kind} target={target} onSaved={saved} onDirty={setDirty} onBusy={setEditorBusy}/>:<p className="rounded-xl border border-neutral-200 bg-white p-4 alento-ui-body text-neutral-600">No hay tamaños o productos activos para configurar.</p>}
     </>}
     {notice&&<div className="pointer-events-none fixed inset-x-3 top-3 z-[250] sm:left-auto sm:right-4 sm:w-96"><InventoryToast message={notice} success onClose={dismiss}/></div>}
   </section>;

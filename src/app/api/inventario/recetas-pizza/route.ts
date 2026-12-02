@@ -89,7 +89,7 @@ export async function POST(request:NextRequest){
         const average=costs.get(r.itemId);
         return {...r,name:item.name,cost:average==null?null:new Prisma.Decimal(average).times(r.quantity).toFixed(2)};
       });
-      const complete=rows.every(r=>r.cost!==null)&&(identity.kind!=="FLAVOR"||Boolean(base?.confirmed));
+      const complete=rows.every(r=>r.cost!==null)&&(identity.kind!=="FLAVOR"||Boolean(base?.confirmed))&&(identity.kind!=="BASE"||Boolean(size.doughId&&lines.some(r=>r.itemId===size.doughId)))&&(rows.length>0||confirmed);
       return {rows,total:complete?rows.reduce((sum,r)=>sum.plus(r.cost??0),new Prisma.Decimal(0)).toFixed(2):null};
     },{timeout:30000});
     return json(result);
