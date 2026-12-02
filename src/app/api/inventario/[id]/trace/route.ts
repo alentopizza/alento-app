@@ -100,7 +100,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{id:strin
     },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
     if(!result)return fail("Insumo no encontrado.",404);
     return NextResponse.json(result,{headers:{"Cache-Control":"private, no-store"}});
-  }catch(e){
+  }catch{
     await reportOperationalIncident({level:"ERROR",category:"INVENTORY",code:"INVENTORY_TRACE_FAILED",message:"No fue posible consultar la ficha del insumo.",source:"api/inventario/trace"});
     return fail("No fue posible consultar la ficha. Intenta actualizar.",500);
   }
