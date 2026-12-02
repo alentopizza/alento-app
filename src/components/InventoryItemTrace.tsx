@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeftRight, ArrowUpFromLine, Boxes, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, ClipboardList, Info, ReceiptText, RefreshCcw, ShoppingCart, Wallet } from "lucide-react";
+import { ArrowUpFromLine, Boxes, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, ClipboardList, Info, ReceiptText, RefreshCcw, ShoppingCart, Wallet } from "lucide-react";
 import { TRACE_KINDS, type TraceView } from "@/lib/inventoryTracePolicy";
 import { statusLabel, type OrderStatus } from "@/lib/orderWorkflow";
 
@@ -14,7 +14,7 @@ type Sale={orderId:number;lastId:number;lastAt:string;out:string;returned:string
 type TraceResult={item:DetailItem;summary:Summary;page:number;take:number;total:number}&({view:"MOVEMENTS";rows:Movement[]}|{view:"PURCHASES";rows:Purchase[]}|{view:"SALES";rows:Sale[]});
 type ResponseState={key:string;data?:TraceResult;error?:string};
 
-const money=(n:string|number)=>Number(n).toLocaleString("es-CO",{style:"currency",currency:"COP",maximumFractionDigits:2});
+const money=(n:string|number)=>Number(n).toLocaleString("es-CO",{style:"currency",currency:"COP",minimumFractionDigits:0,maximumFractionDigits:2});
 const qty=(n:string|number)=>Number(n).toLocaleString("es-CO",{maximumFractionDigits:3});
 const date=(s:string)=>new Date(s).toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"short",timeStyle:"short"});
 const unit=(u:string,n:string|number)=>u==="unidad"?Math.abs(Number(n))===1?"unidad":"unidades":u;
