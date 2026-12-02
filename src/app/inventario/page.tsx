@@ -141,6 +141,7 @@ const movementPresentation:Record<string,{label:string;tone:string}>={
   SALE_RETURN:{label:"Reintegro de pedido",tone:"border-sky-200 bg-sky-50 text-sky-800"},
   PRODUCTION_IN:{label:"Ingreso por producción",tone:"border-emerald-200 bg-emerald-50 text-emerald-800"},
   PRODUCTION_OUT:{label:"Consumo en producción",tone:"border-orange-200 bg-orange-50 text-orange-900"},
+  PRODUCTION_REVERSAL:{label:"Reversión de producción",tone:"border-neutral-200 bg-neutral-100 text-neutral-700"},
   PURCHASE:{label:"Compra",tone:"border-neutral-200 bg-neutral-50 text-neutral-800"},
 };
 

@@ -3,6 +3,8 @@ import { stockQuantity } from "./inventoryPolicy";
 
 export const PRODUCTION_KINDS=["ADN","SAUCE","DOUGH"] as const;
 export type ProductionKind=typeof PRODUCTION_KINDS[number];
+export const ADN_FORMULA={oil:1000,oregano:18,garlic:12} as const;
+export const SAUCE_BASE_GRAMS=4000;
 export const PRODUCTION_NAMES={ADN:"ADN Alentó",SAUCE:"Salsa de tomate preparada",DOUGH:"Masa Alentó"};
 export const INPUT_SLOTS={
   ADN:[{key:"oil",label:"Aceite",unit:"ml"},{key:"oregano",label:"Orégano en polvo",unit:"g"},{key:"garlic",label:"Ajo en polvo",unit:"g"}],
@@ -24,7 +26,7 @@ export function productionKind(value:unknown):ProductionKind{
   return value as ProductionKind;
 }
 export function positiveId(value:unknown){
-  const n=Number(value);if(!Number.isSafeInteger(n)||n<=0||n>2147483647)throw new ProductionInputError("Referencia inválida.");return n;
+  const n=typeof value==="number"||typeof value==="string"&&/^\d+$/.test(value)?Number(value):NaN;if(!Number.isSafeInteger(n)||n<=0||n>2147483647)throw new ProductionInputError("Referencia inválida.");return n;
 }
 export function amount(value:unknown,unit:string,zero=false){
   try{return stockQuantity(value,unit,zero);}catch{throw new ProductionInputError("Cantidad inválida para "+unit+".");}
@@ -38,7 +40,7 @@ export function readRecipeInputs(kind:ProductionKind,value:unknown):RecipeInput[
     const key=String(r.key??"");
     const slot=INPUT_SLOTS[kind].find(s=>s.key===key);
     if(!slot&&(kind!=="SAUCE"||!/^extra[1-9][0-9]?$/.test(key)))throw new ProductionInputError("Ingrediente no permitido.");
-    const quantity=kind==="SAUCE"?(key==="tomato"?4000:amount(r.quantity,"g")):null;
+    const quantity=kind==="SAUCE"?(key==="tomato"?SAUCE_BASE_GRAMS:amount(r.quantity,"g")):null;
     return {key,itemId:positiveId(r.itemId),quantity};
   });
   if(new Set(inputs.map(r=>r.key)).size!==inputs.length||new Set(inputs.map(r=>r.itemId)).size!==inputs.length||INPUT_SLOTS[kind].some(s=>!inputs.some(r=>r.key===s.key)))throw new ProductionInputError("Selecciona una referencia diferente para cada ingrediente.");
@@ -60,7 +62,7 @@ export function makeProductionPlan(kind:ProductionKind,config:RecipeConfig,body:
   }else{
     const scale=amount(body.scale,"g");
     if(scale>1000)throw new ProductionInputError("Cantidad de lotes fuera de rango.");
-    inputQuantities=kind==="ADN"?{oil:1000*scale,oregano:18*scale,garlic:12*scale}:Object.fromEntries(config.inputs.map(r=>[r.key,(r.quantity??0)*scale]));
+    inputQuantities=kind==="ADN"?Object.fromEntries(Object.entries(ADN_FORMULA).map(([key,q])=>[key,q*scale])):Object.fromEntries(config.inputs.map(r=>[r.key,(r.quantity??0)*scale]));
     outputQuantities={[OUTPUTS[kind][0].key]:amount(body.yieldGrams,"g")};
   }
   const inputs=config.inputs.map(r=>({itemId:r.itemId,quantity:amount(roundQuantity(inputQuantities[r.key]??0),"g"),weight:1}));

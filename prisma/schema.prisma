@@ -1065,6 +1065,7 @@ model InventoryMovement {
   productionBatchId Int?
   productionBatch InventoryProductionBatch? @relation(fields: [productionBatchId], references: [id], onDelete: Restrict)
   productionCost Decimal? @db.Decimal(24, 2)
+  productionRestoreCost Decimal? @db.Decimal(38, 12)
   @@index([productionBatchId])
   @@index([itemId, createdAt])
   @@index([orderId])
@@ -1123,6 +1124,9 @@ model InventoryProductionBatch {
   doughPreparation DoughPreparation? @relation(fields: [doughPreparationId], references: [id], onDelete: Restrict)
   snapshot Json
   totalCost Decimal? @db.Decimal(24, 2)
+  reversedAt DateTime?
+  reversedById Int?
+  reversalReason String?
   actorId Int
   actorName String
   createdAt DateTime @default(now())

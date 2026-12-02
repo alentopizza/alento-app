@@ -75,7 +75,7 @@ async function buildPlan(tx:Tx,kind:ProductionKind,body:Record<string,unknown>){
     if(item.balance.lt(quantity))throw new ProductionInputError("Existencias insuficientes: "+item.name+".");
     const valuation=await inventoryValuation(tx,item.id,item.balance);
     const cost=valuation.averageCost===null?null:quantity.times(valuation.averageCost).toFixed(2);
-    inputs.push({itemId:item.id,name:item.name,unit:item.unit,quantity:quantity.toFixed(3),balance:item.balance.toFixed(3),lastMovementId:valuation.lastMovementId,basisId:valuation.basisId,cost});
+    inputs.push({itemId:item.id,name:item.name,unit:item.unit,quantity:quantity.toFixed(3),balance:item.balance.toFixed(3),lastMovementId:valuation.lastMovementId,basisId:valuation.basisId,averageCost:valuation.averageCost,cost});
   }
   const known=inputs.every(r=>r.cost!==null);
   const totalCost=known?inputs.reduce((sum,r)=>sum.plus(r.cost??0),new Prisma.Decimal(0)).toFixed(2):null;
@@ -85,7 +85,7 @@ async function buildPlan(tx:Tx,kind:ProductionKind,body:Record<string,unknown>){
     const item=items.find(x=>x.id===row.itemId)!;
     if(item.category!=="Preparaciones"||item.balance.lt(0))throw new ProductionInputError("Revisa el saldo de "+item.name+" antes de producir.");
     const valuation=await inventoryValuation(tx,item.id,item.balance);
-    outputs.push({itemId:item.id,name:item.name,unit:item.unit,quantity:new Prisma.Decimal(row.quantity).toFixed(3),balance:item.balance.toFixed(3),lastMovementId:valuation.lastMovementId,basisId:valuation.basisId,cost:allocated===null?null:costText(allocated[i]),weight:row.weight});
+    outputs.push({itemId:item.id,name:item.name,unit:item.unit,quantity:new Prisma.Decimal(row.quantity).toFixed(3),balance:item.balance.toFixed(3),lastMovementId:valuation.lastMovementId,basisId:valuation.basisId,averageCost:valuation.averageCost,cost:allocated===null?null:costText(allocated[i]),weight:row.weight});
   }
   const snapshot={kind,revision:recipe.revision,doughId:dough?.id??null,inputs,outputs,totalCost};
   return {snapshot,previewHash:hash(snapshot)};
@@ -95,6 +95,38 @@ function visiblePlan(plan:Awaited<ReturnType<typeof buildPlan>>,admin:boolean){
   const omit=(row:{itemId:number;name:string;unit:string;quantity:string;balance:string})=>({itemId:row.itemId,name:row.name,unit:row.unit,quantity:row.quantity,balance:row.balance});
   return {previewHash,completeCost:snapshot.totalCost!==null,inputs:admin?snapshot.inputs:snapshot.inputs.map(omit),outputs:admin?snapshot.outputs:snapshot.outputs.map(omit),totalCost:admin?snapshot.totalCost:null};
 }
+type BatchSnapshot=Awaited<ReturnType<typeof buildPlan>>["snapshot"];
+async function reverseBatch(tx:Tx,body:Record<string,unknown>,staff:Staff){
+  const id=positiveId(body.batchId);
+  const reason=typeof body.reason==="string"?body.reason.trim():"";
+  if(body.confirmed!==true||reason.length<5||reason.length>300)throw new ProductionInputError("Confirma el error de registro y escribe un motivo (5 a 300 caracteres).");
+  await tx.$executeRaw`LOCK TABLE "InventoryProductionBatch" IN SHARE ROW EXCLUSIVE MODE`;
+  const batch=await tx.inventoryProductionBatch.findUnique({where:{id}});
+  if(!batch)throw new ProductionInputError("Lote no encontrado.");
+  if(batch.reversedAt)return {id};
+  const snapshot=batch.snapshot as unknown as BatchSnapshot;
+  const rows=[...snapshot.inputs,...snapshot.outputs].sort((a,b)=>a.itemId-b.itemId);
+  for(const row of rows)await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id=${row.itemId} FOR UPDATE`;
+  const originals=await tx.inventoryMovement.findMany({where:{productionBatchId:id}});
+  if(originals.length!==rows.length)throw new Conflict("El lote no tiene una trazabilidad completa para reversión.");
+  for(const row of rows){
+    const original=originals.find(m=>m.itemId===row.itemId);
+    const item=await tx.inventoryItem.findUnique({where:{id:row.itemId}});
+    const latest=await tx.inventoryMovement.findFirst({where:{itemId:row.itemId},orderBy:{id:"desc"},select:{id:true}});
+    const basis=await tx.inventoryCostBasis.findFirst({where:{itemId:row.itemId},orderBy:{id:"desc"},select:{id:true}});
+    if(!original||!item||latest?.id!==original.id||(basis?.id??null)!==row.basisId||!item.balance.eq(original.balanceAfter)||!["PRODUCTION_IN","PRODUCTION_OUT"].includes(original.kind)||!original.balanceAfter.minus(original.quantity).eq(row.balance)||!Object.prototype.hasOwnProperty.call(row,"averageCost"))throw new Conflict("Hay movimientos o cambios de costo posteriores en "+row.name+". No se puede revertir automáticamente.");
+  }
+  for(const row of rows){
+    const original=originals.find(m=>m.itemId===row.itemId)!;
+    const movementKey=randomUUID();
+    const movement=await tx.inventoryMovement.create({data:{requestKey:movementKey,requestHash:movementKey,itemId:row.itemId,kind:"PRODUCTION_REVERSAL",quantity:original.quantity.negated(),balanceAfter:row.balance,note:"Reversión lote #"+id+" · "+reason,actorId:staff.userId,actorName:staff.name,productionBatchId:id,productionCost:original.productionCost,productionRestoreCost:row.averageCost}});
+    await tx.inventoryItem.update({where:{id:row.itemId},data:{balance:row.balance}});
+    await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_MOVEMENT_CREATED",entityType:"INVENTORY_MOVEMENT",entityId:movement.id,after:movement,source:"api/produccion-inventario"});
+  }
+  const updated=await tx.inventoryProductionBatch.update({where:{id},data:{reversedAt:new Date(),reversedById:staff.userId,reversalReason:reason}});
+  await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_PRODUCTION_REVERSED",entityType:"INVENTORY_PRODUCTION_BATCH",entityId:id,before:batch,after:updated,source:"api/produccion-inventario"});
+  return {id};
+}
 export async function GET(){
   let staff:Staff;
   try{staff=await requireStaffSession(["ADMIN","KITCHEN"]);}catch(e){return fail("Sin acceso.",e instanceof Error&&e.message==="FORBIDDEN"?403:401);}
@@ -102,10 +134,10 @@ export async function GET(){
     const admin=staff.roles.includes("ADMIN");
     const [recipes,batches]=await Promise.all([
       prisma.inventoryProductionRecipe.findMany({orderBy:{kind:"asc"}}),
-      prisma.inventoryProductionBatch.findMany({take:50,orderBy:{id:"desc"},select:{id:true,kind:true,createdAt:true,actorName:true,totalCost:true,snapshot:true,doughPreparationId:true}}),
+      prisma.inventoryProductionBatch.findMany({take:50,orderBy:{id:"desc"},select:{id:true,kind:true,createdAt:true,actorName:true,totalCost:true,snapshot:true,doughPreparationId:true,reversedAt:true,reversalReason:true}}),
     ]);
     const items=admin?await prisma.inventoryItem.findMany({orderBy:{name:"asc"},select:{id:true,name:true,category:true,unit:true,balance:true}}):[];
-    return json({admin,recipes,items,batches:admin?batches:batches.map(b=>({id:b.id,kind:b.kind,createdAt:b.createdAt,actorName:b.actorName,doughPreparationId:b.doughPreparationId}))});
+    return json({admin,recipes,items,batches:admin?batches:batches.map(b=>{const snapshot=b.snapshot as unknown as BatchSnapshot;const safe=(r:BatchSnapshot["inputs"][number])=>({itemId:r.itemId,name:r.name,unit:r.unit,quantity:r.quantity,balance:r.balance});return {id:b.id,kind:b.kind,createdAt:b.createdAt,actorName:b.actorName,doughPreparationId:b.doughPreparationId,reversedAt:b.reversedAt,reversalReason:b.reversalReason,snapshot:{inputs:snapshot.inputs.map(safe),outputs:snapshot.outputs.map(safe)}};})});
   }catch{
     await reportOperationalIncident({level:"ERROR",category:"INVENTORY",code:"PRODUCTION_READ_FAILED",message:"No fue posible consultar producción.",source:"api/produccion-inventario"});
     return fail("No fue posible consultar las preparaciones.",500);
@@ -118,6 +150,10 @@ export async function POST(request:NextRequest){
   try{body=await request.json();if(!body||typeof body!=="object"||Array.isArray(body))return fail("Solicitud inválida.");}catch{return fail("Solicitud inválida.");}
   const admin=staff.roles.includes("ADMIN");
   try{
+    if(body.action==="REVERSE"){
+      if(!admin)return fail("Solo administración puede revertir un lote.",403);
+      return json(await prisma.$transaction(tx=>reverseBatch(tx,body,staff),{timeout:30000}));
+    }
     const kind=productionKind(body.kind);
     if(body.action==="CONFIGURE"){
       if(!admin)return fail("Solo administración configura recetas.",403);

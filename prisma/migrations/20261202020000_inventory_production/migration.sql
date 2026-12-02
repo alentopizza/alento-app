@@ -22,3 +22,6 @@ CREATE INDEX "InventoryProductionBatch_kind_id_idx" ON "InventoryProductionBatch
 ALTER TABLE "InventoryMovement" ADD COLUMN "productionBatchId" INTEGER, ADD COLUMN "productionCost" DECIMAL(24,2);
 ALTER TABLE "InventoryMovement" ADD CONSTRAINT "InventoryMovement_productionBatchId_fkey" FOREIGN KEY ("productionBatchId") REFERENCES "InventoryProductionBatch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 CREATE INDEX "InventoryMovement_productionBatchId_idx" ON "InventoryMovement"("productionBatchId");
+
+ALTER TABLE "InventoryMovement" ADD COLUMN "productionRestoreCost" DECIMAL(38,12);
+ALTER TABLE "InventoryProductionBatch" ADD COLUMN "reversedAt" TIMESTAMP(3), ADD COLUMN "reversedById" INTEGER, ADD COLUMN "reversalReason" TEXT;

@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { ChefHat, Droplet, CookingPot, Package, ChevronRight, Plus, Trash2, ClipboardCheck, BookOpen, RefreshCcw, Settings2 } from "lucide-react";
 import Link from "next/link";
 import { InventoryDialog, InventoryToast } from "@/components/InventoryOverlays";
-import { INPUT_SLOTS, OUTPUTS, PRODUCTION_NAMES, type ProductionKind, type RecipeConfig, type DoughSource } from "@/lib/inventoryProductionPolicy";
+import { INPUT_SLOTS, OUTPUTS, PRODUCTION_NAMES, ADN_FORMULA, SAUCE_BASE_GRAMS, type ProductionKind, type RecipeConfig, type DoughSource } from "@/lib/inventoryProductionPolicy";
 
 type Item={id:number;name:string;category:string;unit:string;balance:string};
 type Recipe={kind:ProductionKind;revision:number;config:RecipeConfig};
 type PlanRow={itemId:number;name:string;unit:string;quantity:string;balance:string;cost?:string|null};
 type Preview={previewHash:string;completeCost:boolean;inputs:PlanRow[];outputs:PlanRow[];totalCost:string|null};
-type Batch={id:number;kind:ProductionKind;createdAt:string;actorName:string;doughPreparationId:number|null;totalCost?:string|null;snapshot?:{inputs:PlanRow[];outputs:PlanRow[]}};
+type Batch={id:number;kind:ProductionKind;createdAt:string;actorName:string;doughPreparationId:number|null;reversedAt:string|null;reversalReason:string|null;totalCost?:string|null;snapshot?:{inputs:PlanRow[];outputs:PlanRow[]}};
 type WorkspaceData={admin:boolean;items:Item[];recipes:Recipe[];batches:Batch[]};
 const control="min-h-10 w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 alento-ui-control text-neutral-900 disabled:bg-neutral-100";
 const button="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 alento-ui-control font-semibold uppercase text-neutral-800 hover:bg-neutral-50 disabled:opacity-50";
@@ -45,7 +45,7 @@ function RowList({rows,costs,output=false}:{rows:PlanRow[];costs:boolean;output?
 
 type DraftRow={key:string;itemId:string;quantity:string};
 function RecipeDialog({kind,recipe,items,onClose,onSaved}:{kind:ProductionKind;recipe?:Recipe;items:Item[];onClose:()=>void;onSaved:()=>void}){
-  const [rows,setRows]=useState<DraftRow[]>(()=>recipe?recipe.config.inputs.map(r=>({key:r.key,itemId:String(r.itemId),quantity:r.quantity==null?"":String(r.quantity)})):INPUT_SLOTS[kind].map(s=>({key:s.key,itemId:"",quantity:s.key==="tomato"?"4000":""})));
+  const [rows,setRows]=useState<DraftRow[]>(()=>recipe?recipe.config.inputs.map(r=>({key:r.key,itemId:String(r.itemId),quantity:r.quantity==null?"":String(r.quantity)})):INPUT_SLOTS[kind].map(s=>({key:s.key,itemId:"",quantity:s.key==="tomato"?String(SAUCE_BASE_GRAMS):""})));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const lock=useRef(false);
@@ -68,7 +68,7 @@ function RecipeDialog({kind,recipe,items,onClose,onSaved}:{kind:ProductionKind;r
           const eligible=items.filter(x=>(slot?.unit?x.unit===slot.unit:["g","ml"].includes(x.unit))&&(kind==="DOUGH"&&r.key==="adn"?x.category==="Preparaciones":["Ingredientes","Suministros"].includes(x.category))&&!rows.some((other,j)=>j!==i&&other.itemId===String(x.id)));
           return <div key={r.key} className="grid items-end gap-2 rounded-xl border border-neutral-200 p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
             <label><span className={label}>{slot?.label??"Ingrediente adicional"}{slot?" · "+slot.unit.toUpperCase():""}</span><select className={control} required value={r.itemId} onChange={e=>change(i,{itemId:e.target.value})}><option value="">Seleccionar insumo</option>{eligible.map(x=><option key={x.id} value={x.id}>{x.name} · {x.unit.toUpperCase()}</option>)}</select></label>
-            {kind==="SAUCE"?<label><span className={label}>Cantidad base ({(slot?.unit??selected?.unit??"g").toUpperCase()})</span><input type="number" className={control} min="0.001" max="1000000000" step="0.001" required readOnly={r.key==="tomato"} value={r.quantity} onChange={e=>change(i,{quantity:e.target.value})}/></label>:<div className="rounded-lg bg-neutral-50 p-2 alento-ui-body text-neutral-600">{kind==="ADN"?r.key==="oil"?"1.000 ML":r.key==="oregano"?"18 G":"12 G":"Según preparación guardada"}</div>}
+            {kind==="SAUCE"?<label><span className={label}>Cantidad base ({(slot?.unit??selected?.unit??"g").toUpperCase()})</span><input type="number" className={control} min="0.001" max="1000000000" step="0.001" required readOnly={r.key==="tomato"} value={r.quantity} onChange={e=>change(i,{quantity:e.target.value})}/></label>:<div className="rounded-lg bg-neutral-50 p-2 alento-ui-body text-neutral-600">{kind==="ADN"?qty(ADN_FORMULA[r.key as keyof typeof ADN_FORMULA])+" "+(r.key==="oil"?"ML":"G"):"Según preparación guardada"}</div>}
             {!slot&&<button type="button" className={button} aria-label="Quitar ingrediente" onClick={()=>setRows(x=>x.filter((_,j)=>j!==i))}><Trash2 size={17}/></button>}
           </div>;
         })}
@@ -122,7 +122,7 @@ export function ProductionLotDialog({kind,dough,onClose,onSaved}:{kind:Productio
       </fieldset>}
       <div className="grid items-start gap-4 md:grid-cols-2">
         <section className="min-w-0 space-y-2"><h3 className="flex items-center gap-2 alento-ui-status uppercase"><Package size={19}/>Insumos a consumir</h3>
-          {preview?<RowList rows={preview.inputs} costs={costs}/>:kind==="ADN"?<div className="divide-y rounded-xl border border-neutral-200">{[{name:"Aceite",q:1000,u:"ML"},{name:"Orégano en polvo",q:18,u:"G"},{name:"Ajo en polvo",q:12,u:"G"}].map(r=><div key={r.name} className="flex justify-between gap-2 p-3 alento-ui-control"><span>{r.name}</span><strong>{qty((Number(scale)||0)*r.q)} {r.u}</strong></div>)}</div>:kind==="DOUGH"&&dough?<div className="divide-y rounded-xl border border-neutral-200">{INPUT_SLOTS.DOUGH.map(r=><div key={r.key} className="flex justify-between gap-2 p-3 alento-ui-control"><span>{r.label}</span><strong>{qty(dough.ingredients[r.key]??0)} G</strong></div>)}</div>:<p className="rounded-xl bg-neutral-50 p-4 alento-ui-body text-neutral-600">La receta configurada se calculará al revisar el lote.</p>}
+          {preview?<RowList rows={preview.inputs} costs={costs}/>:kind==="ADN"?<div className="divide-y rounded-xl border border-neutral-200">{INPUT_SLOTS.ADN.map(slot=>({name:slot.label,q:ADN_FORMULA[slot.key as keyof typeof ADN_FORMULA],u:slot.unit.toUpperCase()})).map(r=><div key={r.name} className="flex justify-between gap-2 p-3 alento-ui-control"><span>{r.name}</span><strong>{qty((Number(scale)||0)*r.q)} {r.u}</strong></div>)}</div>:kind==="DOUGH"&&dough?<div className="divide-y rounded-xl border border-neutral-200">{INPUT_SLOTS.DOUGH.map(r=><div key={r.key} className="flex justify-between gap-2 p-3 alento-ui-control"><span>{r.label}</span><strong>{qty(dough.ingredients[r.key]??0)} G</strong></div>)}</div>:<p className="rounded-xl bg-neutral-50 p-4 alento-ui-body text-neutral-600">La receta configurada se calculará al revisar el lote.</p>}
         </section>
         <section className="min-w-0 space-y-2"><h3 className="flex items-center gap-2 alento-ui-status uppercase"><ClipboardCheck size={19}/>Resultado de producción</h3>
           {preview?<RowList rows={preview.outputs} costs={costs} output/>:<div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 alento-ui-body">{kind==="DOUGH"?"Se ingresarán las porciones aprovechables de cada tamaño.":PRODUCTION_NAMES[kind]+" · "+(yieldGrams?qty(yieldGrams)+" G":"Rendimiento por confirmar")}</div>}
@@ -148,6 +148,11 @@ export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged
   const [config,setConfig]=useState<ProductionKind|null>(null);
   const [lot,setLot]=useState<ProductionKind|null>(null);
   const [detail,setDetail]=useState<Batch|null>(null);
+  const [reversing,setReversing]=useState(false);
+  const [reverseReason,setReverseReason]=useState("");
+  const [reverseConfirmed,setReverseConfirmed]=useState(false);
+  const [reverseError,setReverseError]=useState("");
+  const reverseLock=useRef(false);
   const [notice,setNotice]=useState("");
   const dismissNotice=useCallback(()=>setNotice(""),[]);
   const load=useCallback(async()=>{
@@ -159,6 +164,13 @@ export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged
   },[allowed]);
   useEffect(()=>{void load();},[load,refreshKey]);
   function changed(message:string){setConfig(null);setLot(null);setNotice(message);void load();onChanged();}
+  async function reverse(){
+    if(!detail||reverseLock.current||!reverseConfirmed||reverseReason.trim().length<5)return;
+    reverseLock.current=true;setReversing(true);setReverseError("");
+    try{await api({action:"REVERSE",batchId:detail.id,confirmed:true,reason:reverseReason});setDetail(null);changed("Lote revertido correctamente.");}
+    catch(e){setReverseError(e instanceof Error?e.message:"No se pudo revertir el lote.");}
+    finally{reverseLock.current=false;setReversing(false);}
+  }
   if(!allowed)return direct?<section className="space-y-3">{direct}</section>:null;
   return <section className="min-w-0 space-y-3">
     {!kitchen&&<nav aria-label="Recetas y costos" className="flex flex-wrap gap-2 rounded-xl border border-neutral-200 bg-white p-2">
@@ -179,12 +191,12 @@ export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged
         })}</div>}
       </section>
       <section className="rounded-xl border border-neutral-200 bg-white p-3 sm:p-4"><h2 className="alento-ui-status uppercase">Últimos lotes de producción</h2><p className="mt-1 alento-ui-label text-neutral-500">Hasta 50 registros recientes</p>
-        {!data?.batches.length?<p className="mt-3 rounded-lg bg-neutral-50 p-4 alento-ui-body text-neutral-600">No hay lotes contabilizados para mostrar.</p>:<div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">{data.batches.map(b=><button key={b.id} type="button" className="flex min-w-0 items-start justify-between gap-3 rounded-xl border border-neutral-200 p-3 text-left hover:bg-neutral-50" onClick={()=>setDetail(b)}><div className="min-w-0"><p className="alento-ui-status">{PRODUCTION_NAMES[b.kind]} · #{b.id}</p><p className="mt-1 alento-ui-label text-neutral-500">{date(b.createdAt)} · {b.actorName}</p><p className="mt-1 alento-ui-label uppercase text-emerald-800">En inventario</p></div><div className="text-right"><ChevronRight size={17} className="ml-auto text-neutral-400"/>{data.admin&&<p className="mt-1 alento-ui-control font-semibold">{b.totalCost!=null?money(b.totalCost):"COSTO PENDIENTE"}</p>}</div></button>)}</div>}
+        {!data?.batches.length?<p className="mt-3 rounded-lg bg-neutral-50 p-4 alento-ui-body text-neutral-600">No hay lotes contabilizados para mostrar.</p>:<div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">{data.batches.map(b=><button key={b.id} type="button" className="flex min-w-0 items-start justify-between gap-3 rounded-xl border border-neutral-200 p-3 text-left hover:bg-neutral-50" onClick={()=>{setReverseReason("");setReverseConfirmed(false);setReverseError("");setDetail(b);}}><div className="min-w-0"><p className="alento-ui-status">{PRODUCTION_NAMES[b.kind]} · #{b.id}</p><p className="mt-1 alento-ui-label text-neutral-500">{date(b.createdAt)} · {b.actorName}</p><p className={"mt-1 alento-ui-label uppercase "+(b.reversedAt?"text-neutral-500":"text-emerald-800")}>{b.reversedAt?"Revertido":"En inventario"}</p></div><div className="text-right"><ChevronRight size={17} className="ml-auto text-neutral-400"/>{data.admin&&<p className="mt-1 alento-ui-control font-semibold">{b.totalCost!=null?money(b.totalCost):"COSTO PENDIENTE"}</p>}</div></button>)}</div>}
       </section>
     </>}
     {config&&data&&<RecipeDialog kind={config} recipe={data.recipes.find(r=>r.kind===config)} items={data.items} onClose={()=>setConfig(null)} onSaved={()=>changed("Receta guardada correctamente.")}/>}
     {lot&&<ProductionLotDialog kind={lot} onClose={()=>setLot(null)} onSaved={id=>changed("Lote #"+id+" ingresado a inventario.")}/>}
-    {detail&&<InventoryDialog title={"LOTE #"+detail.id} description={PRODUCTION_NAMES[detail.kind]} wide busy={false} error="" onClose={()=>setDetail(null)}><div className="space-y-3"><p className="alento-ui-body text-neutral-600">{date(detail.createdAt)} · {detail.actorName}</p>{detail.doughPreparationId!=null&&<p className="alento-ui-control">Preparación de masa #{detail.doughPreparationId}</p>}{detail.snapshot&&<div className="grid gap-3 md:grid-cols-2"><section><h3 className="mb-2 alento-ui-status uppercase">Insumos consumidos</h3><RowList rows={detail.snapshot.inputs} costs={Boolean(data?.admin)}/></section><section><h3 className="mb-2 alento-ui-status uppercase">Resultado</h3><RowList rows={detail.snapshot.outputs} costs={Boolean(data?.admin)} output/></section></div>}{data?.admin&&<div className="rounded-xl bg-amber-50 p-3"><p className={label}>Costo del lote</p><p className="alento-ui-title">{detail.totalCost!=null?money(detail.totalCost):"COSTO PENDIENTE"}</p></div>}</div></InventoryDialog>}
+    {detail&&<InventoryDialog title={"LOTE #"+detail.id} description={PRODUCTION_NAMES[detail.kind]} wide busy={reversing} error={reverseError} onClose={()=>setDetail(null)}><div className="space-y-3"><p className="alento-ui-body text-neutral-600">{date(detail.createdAt)} · {detail.actorName}</p>{detail.doughPreparationId!=null&&<p className="alento-ui-control">Preparación de masa #{detail.doughPreparationId}</p>}{detail.snapshot&&<div className="grid gap-3 md:grid-cols-2"><section><h3 className="mb-2 alento-ui-status uppercase">Insumos consumidos</h3><RowList rows={detail.snapshot.inputs} costs={Boolean(data?.admin)}/></section><section><h3 className="mb-2 alento-ui-status uppercase">Resultado</h3><RowList rows={detail.snapshot.outputs} costs={Boolean(data?.admin)} output/></section></div>}{data?.admin&&<div className="rounded-xl bg-amber-50 p-3"><p className={label}>Costo del lote</p><p className="alento-ui-title">{detail.totalCost!=null?money(detail.totalCost):"COSTO PENDIENTE"}</p></div>}{detail.reversedAt?<p className="rounded-xl bg-neutral-100 p-3 alento-ui-body">REVERTIDO · {date(detail.reversedAt)} · {detail.reversalReason}</p>:canConfigure&&data?.admin&&<section className="space-y-2 rounded-xl border border-neutral-200 p-3"><h3 className="alento-ui-status uppercase">Corregir registro erróneo</h3><p className="alento-ui-body text-neutral-600">Solo si la transformación no ocurrió físicamente. No aplica a mermas o productos ya utilizados. No se permite si hubo movimientos posteriores.</p><label><span className={label}>Motivo de corrección</span><textarea value={reverseReason} disabled={reversing} maxLength={300} onChange={e=>setReverseReason(e.target.value)} className={control}/></label><label className="flex items-start gap-2 alento-ui-body"><input type="checkbox" checked={reverseConfirmed} disabled={reversing} onChange={e=>setReverseConfirmed(e.target.checked)} className="mt-1"/><span>Confirmo que los insumos no fueron transformados físicamente.</span></label><button type="button" className={button} disabled={reversing||!reverseConfirmed||reverseReason.trim().length<5} onClick={()=>void reverse()}>{reversing?"Revirtiendo…":"Revertir lote"}</button></section>}</div></InventoryDialog>}
     {notice&&<div className="pointer-events-none fixed inset-x-3 top-3 z-[250] sm:left-auto sm:right-4 sm:w-96"><InventoryToast message={notice} success onClose={dismissNotice}/></div>}
   </section>;
 }

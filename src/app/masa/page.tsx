@@ -21,6 +21,7 @@ type DoughIngredients = {
 type DoughPreparation = {
   id: number;
   productionBatchId:number|null;
+  productionReversed:boolean;
   createdAt: string;
   createdByName: string;
   counts: DoughCounts;
@@ -305,7 +306,7 @@ export default function PreparationPage() {
             Nueva preparación
           </button>
         </header>
-        <ProductionWorkspace kitchen canConfigure={false} onChanged={()=>{}}/>
+        <ProductionWorkspace kitchen canConfigure={false} refreshKey={preparations.map(p=>String(p.productionBatchId??0)+":"+String(p.productionReversed)).join(",")} onChanged={()=>{void loadPreparations();}}/>
 
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {PIZZA_SIZES.map((size) => (
@@ -398,7 +399,7 @@ export default function PreparationPage() {
                           <span className="rounded-full border border-red-300/20 bg-red-500/15 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.08em] text-red-100">
                             {preparation.totalBalls} bolas
                           </span>
-                          {preparation.productionBatchId?<span className="rounded-lg bg-emerald-500/20 px-3 py-2 alento-ui-control text-emerald-100">EN INVENTARIO · LOTE #{preparation.productionBatchId}</span>:<>
+                          {preparation.productionBatchId?<span className="rounded-lg bg-emerald-500/20 px-3 py-2 alento-ui-control text-emerald-100">{preparation.productionReversed?"LOTE REVERTIDO":"EN INVENTARIO"} · LOTE #{preparation.productionBatchId}</span>:<>
                             <button type="button" onClick={()=>openEditPreparation(preparation)} className="rounded-xl border border-white/20 px-3 py-2 alento-ui-control text-white">EDITAR</button>
                             <button type="button" onClick={()=>setPosting(preparation)} className="rounded-xl bg-[#ffcc00] px-3 py-2 alento-ui-control font-bold text-neutral-950">INGRESAR A INVENTARIO</button>
                           </>}

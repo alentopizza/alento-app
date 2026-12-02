@@ -32,6 +32,7 @@ const movementInfo:Record<string,{label:string;tone:string}>={
   SALE_RETURN:{label:"Reintegro",tone:"bg-sky-50 text-sky-800"},
   PRODUCTION_IN:{label:"Ingreso por producción",tone:"bg-emerald-50 text-emerald-800"},
   PRODUCTION_OUT:{label:"Consumo en producción",tone:"bg-orange-50 text-orange-900"},
+  PRODUCTION_REVERSAL:{label:"Reversión de producción",tone:"bg-neutral-100 text-neutral-700"},
 };
 const views=[{id:"MOVEMENTS",label:"Movimientos",Icon:ClipboardList},{id:"PURCHASES",label:"Compras",Icon:ShoppingCart}] as const;
 function bogotaDay(){

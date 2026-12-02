@@ -25,11 +25,12 @@ function serialize(item: {
   sugarGrams: unknown;
   saltGrams: unknown;
   yeastGrams: unknown;
-  productionBatch?: {id:number}|null;
+  productionBatch?: {id:number;reversedAt:Date|null}|null;
 }) {
   return {
     id: item.id,
     productionBatchId:item.productionBatch?.id??null,
+    productionReversed:Boolean(item.productionBatch?.reversedAt),
     createdAt: item.createdAt.toISOString(),
     createdByName: item.createdByName,
     counts: {
@@ -65,7 +66,7 @@ export async function GET() {
     const items = await prisma.doughPreparation.findMany({
       orderBy: { createdAt: "desc" },
       take: 100,
-      include:{productionBatch:{select:{id:true}}},
+      include:{productionBatch:{select:{id:true,reversedAt:true}}},
     });
 
     return NextResponse.json({ preparations: items.map(serialize) });
