@@ -1125,3 +1125,6 @@ Ancho completo y vinculación individual desde el menú. Descuento transaccional
 
 ### Inventario — formularios rápidos
 Compras con cantidades rápidas, resumen de costo/stock/Caja, detalles opcionales y consulta de disponibilidad de Caja; conteos y salidas con motivos guiados. Sin migración ni cambios en el piloto de bebidas. Ver docs/INVENTORY.md.
+
+### Inventario — ficha de trazabilidad individual
+Consulta de solo lectura desde cada tarjeta, con historial paginado, compras, referencias de pedidos, saldos y valores directos disponibles. Sin migración ni cambios en reglas de descuento o Caja. Valores de líneas actuales de pedidos no equivalen a cobros o rentabilidad histórica. Validación de compilación e integración pendiente; ver docs/INVENTORY.md.
