@@ -18,6 +18,7 @@ function request(id="7",confirmed=true){
 }
 describe("eliminación de borradores de masa",()=>{
   beforeEach(()=>{
+    mocks.transaction.mockClear();
     mocks.session.mockReset().mockResolvedValue({userId:1,name:"Cocina",email:"test@example.invalid"});
     mocks.find.mockReset().mockResolvedValue({id:7,productionBatch:null});
     mocks.lock.mockReset().mockResolvedValue([{id:7}]);

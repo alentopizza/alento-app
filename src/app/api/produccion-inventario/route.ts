@@ -159,7 +159,13 @@ export async function GET(request:NextRequest){
     if(rawId!==null){try{batchId=positiveId(rawId);}catch{return fail("Lote inválido.");}}
     const [recipes,batches]=await Promise.all([
       prisma.inventoryProductionRecipe.findMany({orderBy:{kind:"asc"}}),
-      prisma.inventoryProductionBatch.findMany({...(batchId!==undefined?{where:{id:batchId}}:{take:50}),orderBy:{id:"desc"},select:{id:true,kind:true,createdAt:true,actorName:true,totalCost:true,snapshot:true,doughPreparationId:true,reversedAt:true,reversalReason:true}}),
+      // Mantener la misma forma de argumentos para que Prisma infiera un único tipo.
+      prisma.inventoryProductionBatch.findMany({
+        where: batchId === undefined ? {} : { id: batchId },
+        take: batchId === undefined ? 50 : 1,
+        orderBy: { id: "desc" },
+        select: { id:true,kind:true,createdAt:true,actorName:true,totalCost:true,snapshot:true,doughPreparationId:true,reversedAt:true,reversalReason:true },
+      }),
     ]);
     if(batchId!==undefined&&!batches.length)return fail("Lote no encontrado.",404);
     const items=admin?await prisma.inventoryItem.findMany({orderBy:{name:"asc"},select:{id:true,name:true,category:true,unit:true,balance:true,gramsPerLiter:true}}):[];

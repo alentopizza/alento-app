@@ -937,3 +937,6 @@ Proyección común de insumos/resultados en API de producción; agua de masa en 
 
 ### Cocina — preparación y borradores
 Rediseño de /masa conforme propuesta aprobada: tres tarjetas, tamaños, tabla de borradores/lotes, formulario compartido y registro directo con confirmación. DELETE de borradores sin lote auditado y protegido por bloqueo; lote registrado/revertido no editable ni eliminable. VER LOTE reutiliza consulta por ID. Sin migración adicional. CI, integración PostgreSQL y validación visual pendientes. Ver docs/INVENTORY.md.
+
+### Correctivo de consulta de lotes
+El build de 75ace0e falló en la inferencia de argumentos de Prisma. Se uniforma la consulta sin cambiar el contrato de GET y se agregan pruebas de regresión; se limpia el mock de DELETE entre casos. Sin migraciones. Confirmar build completo del nuevo commit antes de desplegar en EasyPanel. Ver docs/INVENTORY.md.
