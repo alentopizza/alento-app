@@ -1,5 +1,6 @@
 const ACTION_LABELS: Record<string, string> = {
   INVENTORY_ITEM_CREATED: "Insumo creado",
+  INVENTORY_ITEM_UPDATED: "Insumo actualizado",
   INVENTORY_COST_REGISTERED: "Costo de existencias registrado",
   INVENTORY_PRODUCTION_POSTED: "Lote de producción ingresado a inventario",
   INVENTORY_PRODUCTION_REVERSED: "Lote de producción revertido",

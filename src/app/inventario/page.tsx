@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Boxes, ClipboardCheck, Package, ReceiptText, ArrowLeftRight, RefreshCcw, Plus, Milk, AlertTriangle, CircleCheck, Search, ArrowDownToLine, ArrowUpFromLine, Utensils, ShoppingCart, Wallet, CalendarDays, UserRound, FileText, ChevronRight, ChefHat } from "lucide-react";
+import { Boxes, ClipboardCheck, Package, ReceiptText, ArrowLeftRight, RefreshCcw, Plus, Milk, AlertTriangle, CircleCheck, Search, ArrowDownToLine, ArrowUpFromLine, Utensils, ShoppingCart, Wallet, CalendarDays, UserRound, FileText, ChevronRight, ChefHat, Pencil } from "lucide-react";
 import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS } from "@/lib/inventoryPolicy";
 import { CASH_EXPENSE_CATEGORIES } from "@/lib/cashExpenseCatalog";
 import { InventoryBeverageLinks, type Beverage } from "@/components/InventoryBeverageLinks";
 import { InventoryMovementForm } from "@/components/InventoryMovementForm";
 import { InventoryItemTrace } from "@/components/InventoryItemTrace";
 import { InventoryDialog, InventoryToast } from "@/components/InventoryOverlays";
+import { InventoryItemEditor } from "@/components/InventoryItemEditor";
 import { ProductionWorkspace } from "@/components/InventoryProduction";
 
-type Item = { id:number; name:string; category:string; unit:string; balance:string; minimum:string };
+type Item = { id:number; name:string; category:string; unit:string; balance:string; minimum:string; gramsPerLiter?:string|null; canChangeUnit?:boolean; canRename?:boolean };
 type Purchase = { id:number; itemId:number; item:{name:string;unit:string}; quantity:string; amount:string; packages:number|null; supplier:string; condition:string; invoice:string|null; expiresAt:string|null; receivedAt:string; paidAt:string|null; paymentMethod:string|null; cashExpenseId:number|null };
 type Movement = {id:number; itemId:number; item:{name:string;unit:string}; kind:string; quantity:string; balanceAfter:string; note:string; actorName:string; createdAt:string};
 type Expense = {id:number; amount:string; category:string; subcategory:string|null; note:string|null; occurredAt:string};
@@ -19,7 +20,7 @@ type InventoryData = { beverages:Beverage[]; items:Item[]; purchases:Purchase[];
 const empty:InventoryData={beverages:[],items:[],purchases:[],movements:[],legacyExpenses:[],pendingPurchases:[],admin:false,cashPaymentAvailable:false,pending:0};
 const tabs=[{id:"STOCK",label:"Existencias",Icon:Boxes},{id:"PURCHASE",label:"Compras",Icon:ReceiptText},{id:"COUNT",label:"Conteos y salidas",Icon:ClipboardCheck},{id:"HISTORY",label:"Historial",Icon:ArrowLeftRight},{id:"LINKS",label:"Recetas y costos",Icon:ChefHat}] as const;
 type Tab=typeof tabs[number]["id"];
-type InventoryModal="CREATE"|"PURCHASE"|"COUNT";
+type InventoryModal="CREATE"|"EDIT"|"PURCHASE"|"COUNT";
 const money=(n:number|string)=>Number(n).toLocaleString("es-CO",{style:"currency",currency:"COP",maximumFractionDigits:0});
 const qty=(n:number|string)=>Number(n).toLocaleString("es-CO",{maximumFractionDigits:3});
 const date=(s:string)=>new Date(s).toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"short",timeStyle:"short"});
@@ -52,7 +53,7 @@ function InventoryCategoryBadge({category}:{category:string}){
   return <span className={"inline-flex max-w-full rounded-md border px-2 py-0.5 alento-ui-label uppercase tracking-wide "+categoryStyle(category)}>{category}</span>;
 }
 
-function InventoryStockCard({item,busy,canProduce,onIncome,onOutcome,onTrace}:{item:Item;busy:boolean;canProduce:boolean;onIncome:()=>void;onOutcome:()=>void;onTrace:()=>void}){
+function InventoryStockCard({item,busy,canProduce,onIncome,onOutcome,onTrace,onEdit}:{item:Item;busy:boolean;canProduce:boolean;onIncome:()=>void;onOutcome:()=>void;onTrace:()=>void;onEdit?:()=>void}){
   const balance=Number(item.balance);
   const low=balance<=Number(item.minimum);
   const critical=balance<=0;
@@ -69,6 +70,7 @@ function InventoryStockCard({item,busy,canProduce,onIncome,onOutcome,onTrace}:{i
         <h3 className="alento-ui-status break-words text-neutral-950">{item.name}</h3>
         <div className="mt-1"><InventoryCategoryBadge category={item.category}/></div>
       </div>
+      {onEdit&&<button type="button" aria-label={"Editar "+item.name} title="Editar insumo" disabled={busy} onClick={onEdit} className="relative z-20 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-600 hover:border-amber-400 hover:bg-amber-50"><Pencil size={17}/></button>}
       <ChevronRight size={18} className="mt-1 shrink-0 text-neutral-400" aria-hidden="true"/>
     </div>
     <div className="mt-2 flex flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
@@ -219,10 +221,6 @@ export default function InventoryPage(){
     }catch(e){setError(e instanceof Error?e.message:"No se pudo guardar.");return false;}
     finally{mutation.current=false;setBusy(false);}
   }
-  async function create(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();const form=e.currentTarget;const values=Object.fromEntries(new FormData(form));
-    if(await save({action:"CREATE",...values},"Insumo creado correctamente.")){form.reset();setQuery("");setCategoryFilter("");setTab("STOCK");setModal(null);}
-  }
   const methods=<label className="block"><span className={label}>Medio de pago</span><select className={field} value={method} onChange={e=>setMethod(e.target.value)}>{INVENTORY_PAYMENT_METHODS.map(m=><option key={m}>{m}</option>)}</select></label>;
 
   const categoriesByItem=new Map(data.items.map(i=>[i.id,i.category]));
@@ -273,7 +271,7 @@ export default function InventoryPage(){
         </div>
         <div className="@container mt-3">
         <div className="grid grid-cols-1 gap-2.5 @min-[540px]:grid-cols-2 @min-[810px]:grid-cols-3 @min-[1120px]:grid-cols-4">
-          {filtered.map(i=><InventoryStockCard key={i.id} item={i} busy={busy||loading} canProduce={data.admin} onIncome={()=>i.category==="Preparaciones"?changeTab("LINKS"):openModal("PURCHASE",i)} onOutcome={()=>openModal("COUNT",i,"OUT")} onTrace={()=>{setNotice("");setTraceItem(i);}}/>)}
+          {filtered.map(i=><InventoryStockCard key={i.id} item={i} busy={busy||loading} canProduce={data.admin} onIncome={()=>i.category==="Preparaciones"?changeTab("LINKS"):openModal("PURCHASE",i)} onOutcome={()=>openModal("COUNT",i,"OUT")} onTrace={()=>{setNotice("");setTraceItem(i);}} onEdit={data.admin?()=>openModal("EDIT",i):undefined}/>)}
           {!loading&&filtered.length===0&&<div className="col-span-full rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-8 text-center"><Boxes className="mx-auto mb-3 text-neutral-400" size={30}/><p className="alento-ui-title">No hay referencias para mostrar</p><p className="mt-1 alento-ui-body text-neutral-500">Crea un insumo o vincula una bebida del menú y registra su conteo inicial.</p><button type="button" onClick={()=>changeTab("LINKS")} className={secondary+" mt-3"}>Ver bebidas del menú</button></div>}
         </div></div>
       </section>
@@ -297,17 +295,8 @@ export default function InventoryPage(){
       <InventoryItemTrace key={traceItem.id} item={traceItem} categoryBadge={<InventoryCategoryBadge category={traceItem.category}/>} onCostSaved={()=>setNotice("Costo de inventario registrado correctamente.")}/>
       {notice&&<div className="pointer-events-none fixed inset-x-3 top-3 z-[250] sm:left-auto sm:right-4 sm:w-96"><InventoryToast key={"trace:"+notice} message={notice} success onClose={dismissNotice}/></div>}
     </InventoryDialog>}
-    {modal&&<InventoryDialog key={modal} title={modal==="CREATE"?"Nuevo insumo":modal==="PURCHASE"?"Registrar ingreso":"Salida / ajuste"} description={modal==="CREATE"?"Crea una referencia de inventario.":modal==="PURCHASE"?"Recibe mercancía y registra su pago en una sola operación.":"Registra una salida o compara existencias físicas."} wide={modal!=="CREATE"} busy={busy} error={error} onClose={closeModal}>
-      {modal==="CREATE"?<form onSubmit={create} className="grid gap-3 sm:grid-cols-2">
-        <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
-          <label className="sm:col-span-2"><span className={label}>Nombre del insumo</span><input className={field} name="name" required maxLength={80} list="inventory-names" placeholder="Ej. Coca-Cola 400 ml"/><datalist id="inventory-names">{suggestions.map(s=><option key={s} value={s}/>)}<option value="Portapizzas"/></datalist></label>
-          <label><span className={label}>Categoría</span><select className={field} name="category">{INVENTORY_CATEGORIES.map(c=><option key={c}>{c}</option>)}</select></label>
-          <label><span className={label}>Unidad base</span><select className={field} name="unit">{INVENTORY_UNITS.map(u=><option key={u}>{u}</option>)}</select></label>
-          <label className="sm:col-span-2"><span className={label}>Existencia mínima</span><input className={field} type="number" name="minimum" step="0.001" min="0" defaultValue="0" required/></label>
-          <p className="alento-ui-body text-neutral-500 sm:col-span-2">Las referencias comienzan en cero. Registra el saldo inicial con un conteo físico, o una compra nueva si corresponde.</p>
-        </fieldset>
-        <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-100 pt-3 sm:col-span-2"><button type="button" className={secondary} disabled={busy} onClick={closeModal}>Cancelar</button><button type="submit" className={primary} disabled={busy}>{busy?"Creando…":"Crear insumo"}</button></div>
-      </form>:<InventoryMovementForm key={modal+"-"+itemId+"-"+(initialMovement??"default")} tab={modal} initialKind={initialMovement} items={data.items} itemId={itemId} onItemChange={setItemId} purchases={data.purchases} legacyExpenses={data.legacyExpenses} admin={data.admin} cashPaymentAvailable={data.cashPaymentAvailable} busy={busy||loading} save={save} refresh={load} embedded onSuccess={()=>setModal(null)}/>}
+    {modal&&<InventoryDialog key={modal} title={modal==="EDIT"?"EDITAR INSUMO":modal==="CREATE"?"NUEVO INSUMO":modal==="PURCHASE"?"Registrar ingreso":"Salida / ajuste"} description={modal==="EDIT"?"Corrige los datos de la referencia sin alterar existencias.":modal==="CREATE"?"Crea una referencia de inventario.":modal==="PURCHASE"?"Recibe mercancía y registra su pago en una sola operación.":"Registra una salida o compara existencias físicas."} wide={modal==="PURCHASE"||modal==="COUNT"} busy={busy} error={error} onClose={closeModal}>
+      {modal==="CREATE"||modal==="EDIT"?<InventoryItemEditor key={modal+itemId} item={modal==="EDIT"?data.items.find(i=>String(i.id)===itemId):undefined} busy={busy} onClose={closeModal} onSave={async values=>{const item=modal==="EDIT"?data.items.find(i=>String(i.id)===itemId):undefined;if(modal==="EDIT"&&!item)return;if(await save(item?{action:"EDIT",itemId:item.id,...values,expectedName:item.name,expectedUnit:item.unit,expectedCategory:item.category,expectedMinimum:item.minimum,expectedEquivalence:item.gramsPerLiter}:{action:"CREATE",...values},item?"Insumo actualizado correctamente.":"Insumo creado correctamente.")){setQuery("");setCategoryFilter("");setTab("STOCK");setModal(null);}}}/>:<InventoryMovementForm key={modal+"-"+itemId+"-"+(initialMovement??"default")} tab={modal} initialKind={initialMovement} items={data.items} itemId={itemId} onItemChange={setItemId} purchases={data.purchases} legacyExpenses={data.legacyExpenses} admin={data.admin} cashPaymentAvailable={data.cashPaymentAvailable} busy={busy||loading} save={save} refresh={load} embedded onSuccess={()=>setModal(null)}/>}
     </InventoryDialog>}
   </main>;
 }

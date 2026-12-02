@@ -3,10 +3,12 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChefHat, Droplet, CookingPot, Package, ChevronRight, Plus, Trash2, ClipboardCheck, BookOpen, RefreshCcw, Settings2 } from "lucide-react";
 import Link from "next/link";
+import { InventoryItemPicker } from "@/components/InventoryItemPicker";
+import { compatibleInventoryUnit, inventoryEquivalence } from "@/lib/inventoryPolicy";
 import { InventoryDialog, InventoryToast } from "@/components/InventoryOverlays";
 import { INPUT_SLOTS, OUTPUTS, PRODUCTION_NAMES, ADN_FORMULA, SAUCE_BASE_GRAMS, type ProductionKind, type RecipeConfig, type DoughSource } from "@/lib/inventoryProductionPolicy";
 
-type Item={id:number;name:string;category:string;unit:string;balance:string};
+type Item={id:number;name:string;category:string;unit:string;balance:string;gramsPerLiter:string|null};
 type Recipe={kind:ProductionKind;revision:number;config:RecipeConfig};
 type PlanRow={itemId:number;name:string;unit:string;quantity:string;balance:string;cost?:string|null};
 type Preview={previewHash:string;completeCost:boolean;inputs:PlanRow[];outputs:PlanRow[];totalCost:string|null};
@@ -44,18 +46,18 @@ function RowList({rows,costs,output=false}:{rows:PlanRow[];costs:boolean;output?
   </div>;
 }
 
-type DraftRow={key:string;itemId:string;quantity:string};
+type DraftRow={key:string;itemId:string;quantity:string;gramsPerLiter:string};
 function RecipeDialog({kind,recipe,items,onClose,onSaved}:{kind:ProductionKind;recipe?:Recipe;items:Item[];onClose:()=>void;onSaved:()=>void}){
-  const [rows,setRows]=useState<DraftRow[]>(()=>recipe?recipe.config.inputs.map(r=>({key:r.key,itemId:String(r.itemId),quantity:r.quantity==null?"":String(r.quantity)})):INPUT_SLOTS[kind].map(s=>({key:s.key,itemId:"",quantity:s.key==="tomato"?String(SAUCE_BASE_GRAMS):""})));
+  const [rows,setRows]=useState<DraftRow[]>(()=>recipe?recipe.config.inputs.map(r=>({key:r.key,itemId:String(r.itemId),quantity:r.quantity==null?"":String(r.quantity),gramsPerLiter:items.find(i=>i.id===r.itemId)?.gramsPerLiter??""})):INPUT_SLOTS[kind].map(s=>({key:s.key,itemId:"",quantity:s.key==="tomato"?String(SAUCE_BASE_GRAMS):"",gramsPerLiter:""})));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const lock=useRef(false);
   function change(index:number,patch:Partial<DraftRow>){setRows(r=>r.map((x,i)=>i===index?{...x,...patch}:x));}
-  function add(){const next=Array.from({length:26},(_,i)=>"extra"+(i+1)).find(key=>!rows.some(r=>r.key===key));if(next)setRows(r=>[...r,{key:next,itemId:"",quantity:""}]);}
+  function add(){const next=Array.from({length:26},(_,i)=>"extra"+(i+1)).find(key=>!rows.some(r=>r.key===key));if(next)setRows(r=>[...r,{key:next,itemId:"",quantity:"",gramsPerLiter:""}]);}
   async function submit(e:FormEvent){
     e.preventDefault();if(lock.current)return;
     lock.current=true;setBusy(true);setError("");
-    try{await api({action:"CONFIGURE",kind,revision:recipe?.revision??0,inputs:rows});onSaved();}
+    try{const inputs=rows.map(r=>{const item=items.find(i=>String(i.id)===r.itemId);if(!item)throw new Error("Selecciona todos los insumos.");const slot=INPUT_SLOTS[kind].find(s=>s.key===r.key);if(slot&&slot.unit!==item.unit&&inventoryEquivalence(r.gramsPerLiter)===null)throw new Error("Completa la equivalencia de "+item.name+".");return {...r,expectedUnit:item.unit,expectedEquivalence:item.gramsPerLiter};});await api({action:"CONFIGURE",kind,revision:recipe?.revision??0,inputs});onSaved();}
     catch(e){setError(e instanceof Error?e.message:"No se pudo guardar la receta.");}
     finally{lock.current=false;setBusy(false);}
   }
@@ -66,10 +68,11 @@ function RecipeDialog({kind,recipe,items,onClose,onSaved}:{kind:ProductionKind;r
         {rows.map((r,i)=>{
           const slot=INPUT_SLOTS[kind].find(s=>s.key===r.key);
           const selected=items.find(x=>String(x.id)===r.itemId);
-          const eligible=items.filter(x=>(slot?.unit?x.unit===slot.unit:["g","ml"].includes(x.unit))&&(kind==="DOUGH"&&r.key==="adn"?x.category==="Preparaciones":["Ingredientes","Suministros"].includes(x.category))&&!rows.some((other,j)=>j!==i&&other.itemId===String(x.id)));
+          const eligible=items.filter(x=>(slot?.unit?(kind==="DOUGH"&&r.key==="adn"?x.unit==="g":compatibleInventoryUnit(slot.unit,x.unit)):["g","ml"].includes(x.unit))&&(kind==="DOUGH"&&r.key==="adn"?x.category==="Preparaciones":["Ingredientes","Suministros"].includes(x.category))&&!rows.some((other,j)=>j!==i&&other.itemId===String(x.id)));
           return <div key={r.key} className="grid items-end gap-2 rounded-xl border border-neutral-200 p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto]">
-            <label><span className={label}>{slot?.label??"Ingrediente adicional"}{slot?" · "+slot.unit.toUpperCase():""}</span><select className={control} required value={r.itemId} onChange={e=>change(i,{itemId:e.target.value})}><option value="">Seleccionar insumo</option>{eligible.map(x=><option key={x.id} value={x.id}>{x.name} · {x.unit.toUpperCase()}</option>)}</select></label>
+            <div className="min-w-0"><span className={label}>{slot?.label??"Ingrediente adicional"}{slot?" · "+slot.unit.toUpperCase():""}</span><InventoryItemPicker items={eligible} value={r.itemId} disabled={busy} recipeUnit={slot?.unit} onChange={itemId=>change(i,{itemId,gramsPerLiter:items.find(x=>String(x.id)===itemId)?.gramsPerLiter??""})}/></div>
             {kind==="SAUCE"?<label><span className={label}>Cantidad base ({(slot?.unit??selected?.unit??"g").toUpperCase()})</span><input type="number" className={control} min="0.001" max="1000000000" step="0.001" required readOnly={r.key==="tomato"} value={r.quantity} onChange={e=>change(i,{quantity:e.target.value})}/></label>:<div className="rounded-lg bg-neutral-50 p-2 alento-ui-body text-neutral-600">{kind==="ADN"?qty(ADN_FORMULA[r.key as keyof typeof ADN_FORMULA])+" "+(r.key==="oil"?"ML":"G"):"Según preparación guardada"}</div>}
+            {selected&&slot&&selected.unit!==slot.unit&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3 sm:col-span-full"><label><span className={label}>EQUIVALENCIA · ¿CUÁNTOS GRAMOS PESA 1 LITRO?</span><input type="number" min="0.001" max="1000000" step="0.001" required className={control} value={r.gramsPerLiter} onChange={e=>change(i,{gramsPerLiter:e.target.value})} placeholder="Peso medido en G"/></label><p className="mt-1 alento-ui-body text-neutral-700">La equivalencia se guarda en el insumo. No se modifican existencias ni compras anteriores.</p></div>}
             {!slot&&<button type="button" className={button} aria-label="Quitar ingrediente" onClick={()=>setRows(x=>x.filter((_,j)=>j!==i))}><Trash2 size={17}/></button>}
           </div>;
         })}

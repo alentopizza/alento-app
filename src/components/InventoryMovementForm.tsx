@@ -1,5 +1,6 @@
 "use client";
 
+import { InventoryItemPicker } from "@/components/InventoryItemPicker";
 import { useState, type FormEvent } from "react";
 import { ClipboardCheck, Minus, Plus, ReceiptText, Wallet, ChevronDown } from "lucide-react";
 import { INVENTORY_PAYMENT_METHODS, INVENTORY_UNSPECIFIED, stockQuantity, stockDelta, purchaseAmount } from "@/lib/inventoryPolicy";
@@ -47,7 +48,7 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
   const totalText=mode==="LEGACY"?(legacy?.amount??""):amount;
   const unit=item?.unit??"unidad";
   const isUnit=unit==="unidad";
-  const unitLabel=isUnit?"unidades":unit;
+  const unitLabel=isUnit?"UNIDADES":unit.toUpperCase();
   const min=action==="COUNT"?0:isUnit?1:0.001;
   let entered:number|null=null,total:number|null=null,projection:{delta:number;after:number}|null=null;
   try { if(item) entered=stockQuantity(quantity,unit,action==="COUNT"); } catch {}
@@ -80,8 +81,8 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
       : action==="COUNT"?"El saldo se ajustará al conteo físico registrado. ¿Confirmar?":"Se descontarán "+qty(entered)+" "+unitLabel+" por "+note+". ¿Confirmar?";
     if(!window.confirm(confirmation))return;
     const payload=purchase
-      ? {action,itemId,quantity:entered,amount:total,mode,method:mode==="CASH"?payment:"",expenseId:mode==="LEGACY"?expenseId:"",supplier:String(values.supplier??""),condition:String(values.condition??""),packages:String(values.packages??""),invoice:String(values.invoice??""),expiresAt:String(values.expiresAt??""),note}
-      : {action,itemId,quantity:entered,note};
+      ? {action,itemId,expectedUnit:unit,quantity:entered,amount:total,mode,method:mode==="CASH"?payment:"",expenseId:mode==="LEGACY"?expenseId:"",supplier:String(values.supplier??""),condition:String(values.condition??""),packages:String(values.packages??""),invoice:String(values.invoice??""),expiresAt:String(values.expiresAt??""),note}
+      : {action,itemId,expectedUnit:unit,quantity:entered,note};
     if(await save(payload,purchase?"Compra registrada correctamente.": "Movimiento registrado correctamente.")){
       form.reset();setQuantity("");setAmount("");setExpenseId("");setReason("");setDetails(false);
       if(purchase&&mode!=="CASH")setPayment(recentMethod(purchases));
@@ -99,7 +100,7 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
           {admin&&<button type="button" disabled={busy} className={chosen(kind==="COUNT")} aria-pressed={kind==="COUNT"} onClick={()=>changeKind("COUNT")}>Conteo físico</button>}
           <button type="button" disabled={busy} className={chosen(kind==="OUT")} aria-pressed={kind==="OUT"} onClick={()=>changeKind("OUT")}>Salida manual</button>
         </div>}
-        <label className="block"><span className={label}>Producto o insumo</span><select required className={field} disabled={busy} value={itemId} onChange={e=>onItemChange(e.target.value)}><option value="">Selecciona una referencia</option>{items.filter(i=>!purchase||i.category!=="Preparaciones").map(i=><option key={i.id} value={i.id}>{i.name} · {i.unit}</option>)}</select></label>
+        <div><span className={label+" uppercase"}>Producto o insumo</span><InventoryItemPicker items={items.filter(i=>!purchase||i.category!=="Preparaciones")} disabled={busy} value={itemId} onChange={onItemChange}/></div>
         {item&&<p className="alento-ui-body text-neutral-500">Existencia registrada: <strong className="text-neutral-950">{qty(Number(item.balance))} {unitLabel}</strong></p>}
         <div className={"grid gap-4 "+(purchase?"sm:grid-cols-2":"")}>
           <div className="min-w-0">

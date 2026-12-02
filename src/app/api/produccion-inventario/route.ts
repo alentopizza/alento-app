@@ -6,7 +6,7 @@ import { requireStaffSession } from "@/lib/auth";
 import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
 import { reportOperationalIncident } from "@/lib/observability";
 import { inventoryValuation } from "@/lib/inventoryValuation";
-import { stockKey } from "@/lib/inventoryPolicy";
+import { stockKey, compatibleInventoryUnit, inventoryEquivalence, convertInventoryQuantity } from "@/lib/inventoryPolicy";
 import { INPUT_SLOTS, OUTPUTS, PRODUCTION_NAMES, productionKind, positiveId, readRecipeInputs, makeProductionPlan, allocateCents, ProductionInputError, type ProductionKind, type RecipeConfig } from "@/lib/inventoryProductionPolicy";
 
 type Staff=Awaited<ReturnType<typeof requireStaffSession>>;
@@ -22,15 +22,28 @@ async function saveRecipe(tx:Tx,kind:ProductionKind,body:Record<string,unknown>,
   await tx.$executeRaw`LOCK TABLE "InventoryProductionRecipe" IN SHARE ROW EXCLUSIVE MODE`;
   const previous=await tx.inventoryProductionRecipe.findUnique({where:{kind}});
   if((previous?.revision??0)!==Number(body.revision))throw new Conflict("La receta cambió. Actualiza antes de guardar.");
+  for(const id of inputs.map(r=>r.itemId).sort((a,b)=>a-b))await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id=${id} FOR UPDATE`;
   const items=await tx.inventoryItem.findMany({where:{id:{in:inputs.map(r=>r.itemId)}}});
   const adn=kind==="DOUGH"?await tx.inventoryProductionRecipe.findUnique({where:{kind:"ADN"}}):null;
   const adnId=adn?(adn.config as unknown as RecipeConfig).outputs[0]?.itemId:undefined;
   for(const input of inputs){
     const item=items.find(i=>i.id===input.itemId);
     const slot=INPUT_SLOTS[kind].find(s=>s.key===input.key);
-    if(!item||!["Ingredientes","Suministros","Preparaciones"].includes(item.category)||item.unit!==(slot?.unit??item.unit)||!["g","ml"].includes(item.unit))throw new ProductionInputError("Referencia o unidad inválida: "+(slot?.label??input.key)+".");
+    if(!item||!["Ingredientes","Suministros","Preparaciones"].includes(item.category)||!compatibleInventoryUnit(slot?.unit??item.unit,item.unit)||!["g","ml"].includes(item.unit))throw new ProductionInputError("Referencia o unidad inválida: "+(slot?.label??input.key)+".");
+    input.recipeUnit=slot?.unit??item.unit;
+    if(input.recipeUnit!==item.unit){
+      const raw=(body.inputs as {itemId:unknown;gramsPerLiter?:unknown;expectedUnit?:unknown;expectedEquivalence?:unknown}[]).find(r=>Number(r.itemId)===item.id);
+      if(raw?.expectedUnit!==item.unit||String(raw.expectedEquivalence??"")!==(item.gramsPerLiter?.toString()??""))throw new Conflict("La unidad o equivalencia cambió. Actualiza la receta.");
+      let factor:number|null;
+      try{factor=inventoryEquivalence(raw.gramsPerLiter);}catch(e){throw new ProductionInputError(e instanceof Error?e.message:"Equivalencia inválida.");}
+      if(factor===null)throw new ProductionInputError("Registra los gramos por litro de "+item.name+".");
+      if(!item.gramsPerLiter?.eq(factor)){
+        const updated=await tx.inventoryItem.update({where:{id:item.id},data:{gramsPerLiter:factor}});
+        await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_ITEM_UPDATED",entityType:"INVENTORY_ITEM",entityId:item.id,before:item,after:updated,source:"api/produccion-inventario"});
+      }
+    }
     if(kind==="DOUGH"&&input.key==="adn"){
-      if(item.id!==adnId||item.category!=="Preparaciones")throw new ProductionInputError("Configura primero ADN Alentó y selecciona su referencia preparada.");
+      if(item.id!==adnId||item.category!=="Preparaciones"||item.unit!=="g")throw new ProductionInputError("Configura primero ADN Alentó y selecciona su referencia preparada.");
     }else if(item.category==="Preparaciones")throw new ProductionInputError("Selecciona materia prima para "+(slot?.label??input.key)+".");
   }
   const outputs:RecipeConfig["outputs"]=[];
@@ -71,11 +84,15 @@ async function buildPlan(tx:Tx,kind:ProductionKind,body:Record<string,unknown>){
   const inputs=[];
   for(const row of plan.inputs){
     const item=items.find(i=>i.id===row.itemId)!;
-    const quantity=new Prisma.Decimal(row.quantity);
+    const configured=config.inputs.find(r=>r.itemId===row.itemId)!;
+    const recipeUnit=INPUT_SLOTS[kind].find(s=>s.key===configured.key)?.unit??configured.recipeUnit??item.unit;
+    let converted:number;
+    try{converted=convertInventoryQuantity(row.quantity,recipeUnit,item.unit,item.gramsPerLiter?.toString()??null);}catch(e){throw new ProductionInputError(item.name+": "+(e instanceof Error?e.message:"Conversión inválida."));}
+    const quantity=new Prisma.Decimal(converted);
     if(item.balance.lt(quantity))throw new ProductionInputError("Existencias insuficientes: "+item.name+".");
     const valuation=await inventoryValuation(tx,item.id,item.balance);
     const cost=valuation.averageCost===null?null:quantity.times(valuation.averageCost).toFixed(2);
-    inputs.push({itemId:item.id,name:item.name,unit:item.unit,quantity:quantity.toFixed(3),balance:item.balance.toFixed(3),lastMovementId:valuation.lastMovementId,basisId:valuation.basisId,averageCost:valuation.averageCost,cost});
+    inputs.push({itemId:item.id,name:item.name,unit:item.unit,recipeUnit,recipeQuantity:row.quantity,gramsPerLiter:item.gramsPerLiter?.toString()??null,quantity:quantity.toFixed(3),balance:item.balance.toFixed(3),lastMovementId:valuation.lastMovementId,basisId:valuation.basisId,averageCost:valuation.averageCost,cost});
   }
   const known=inputs.every(r=>r.cost!==null);
   const totalCost=known?inputs.reduce((sum,r)=>sum.plus(r.cost??0),new Prisma.Decimal(0)).toFixed(2):null;
@@ -136,7 +153,7 @@ export async function GET(){
       prisma.inventoryProductionRecipe.findMany({orderBy:{kind:"asc"}}),
       prisma.inventoryProductionBatch.findMany({take:50,orderBy:{id:"desc"},select:{id:true,kind:true,createdAt:true,actorName:true,totalCost:true,snapshot:true,doughPreparationId:true,reversedAt:true,reversalReason:true}}),
     ]);
-    const items=admin?await prisma.inventoryItem.findMany({orderBy:{name:"asc"},select:{id:true,name:true,category:true,unit:true,balance:true}}):[];
+    const items=admin?await prisma.inventoryItem.findMany({orderBy:{name:"asc"},select:{id:true,name:true,category:true,unit:true,balance:true,gramsPerLiter:true}}):[];
     return json({admin,recipes,items,batches:admin?batches:batches.map(b=>{const snapshot=b.snapshot as unknown as BatchSnapshot;const safe=(r:BatchSnapshot["inputs"][number])=>({itemId:r.itemId,name:r.name,unit:r.unit,quantity:r.quantity,balance:r.balance});return {id:b.id,kind:b.kind,createdAt:b.createdAt,actorName:b.actorName,doughPreparationId:b.doughPreparationId,reversedAt:b.reversedAt,reversalReason:b.reversalReason,snapshot:{inputs:snapshot.inputs.map(safe),outputs:snapshot.outputs.map(safe)}};})});
   }catch{
     await reportOperationalIncident({level:"ERROR",category:"INVENTORY",code:"PRODUCTION_READ_FAILED",message:"No fue posible consultar producción.",source:"api/produccion-inventario"});

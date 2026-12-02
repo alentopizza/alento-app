@@ -1031,6 +1031,7 @@ model InventoryItem {
   unit String
   balance Decimal @default(0) @db.Decimal(16, 3)
   minimum Decimal @default(0) @db.Decimal(16, 3)
+  gramsPerLiter Decimal? @db.Decimal(12, 3)
   createdAt DateTime @default(now())
   movements InventoryMovement[]
   purchases InventoryPurchase[]

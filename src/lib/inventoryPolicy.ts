@@ -27,3 +27,22 @@ export const INVENTORY_UNSPECIFIED = "Sin especificar";
 export function purchaseOptionalText(value: unknown, max: number) {
   return (typeof value === "string" ? value.trim().slice(0,max) : "") || INVENTORY_UNSPECIFIED;
 }
+
+// Peso real de 1000 ML. Nunca inferir equivalencias de masa y volumen.
+export function inventoryEquivalence(value:unknown){
+  if(value===null||value===undefined||value==="")return null;
+  const n=stockQuantity(value,"g");
+  if(n>1000000)throw new Error("La equivalencia debe estar entre 0,001 y 1.000.000 G por litro.");
+  return n;
+}
+export function compatibleInventoryUnit(recipeUnit:string,stockUnit:string){
+  return recipeUnit===stockUnit||(["g","ml"].includes(recipeUnit)&&["g","ml"].includes(stockUnit));
+}
+export function convertInventoryQuantity(quantity:number,recipeUnit:string,stockUnit:string,gramsPerLiter:unknown){
+  if(recipeUnit===stockUnit)return stockQuantity(Math.round(quantity*1000)/1000,stockUnit);
+  if(!compatibleInventoryUnit(recipeUnit,stockUnit))throw new Error("Unidad incompatible con la receta.");
+  const factor=inventoryEquivalence(gramsPerLiter);
+  if(factor===null)throw new Error("Registra el peso en gramos de un litro del insumo.");
+  const converted=recipeUnit==="ml"?quantity*factor/1000:quantity*1000/factor;
+  return stockQuantity(Math.round(converted*1000)/1000,stockUnit);
+}

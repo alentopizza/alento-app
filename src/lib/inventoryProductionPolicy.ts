@@ -16,7 +16,7 @@ export const OUTPUTS={
   SAUCE:[{key:"sauce",name:"Salsa de tomate preparada",unit:"g",weight:1}],
   DOUGH:[{key:"personal",name:"Masa personal",unit:"unidad",weight:SIZES.personal},{key:"mediana",name:"Masa mediana",unit:"unidad",weight:SIZES.mediana},{key:"grande",name:"Masa grande",unit:"unidad",weight:SIZES.grande},{key:"extra",name:"Masa extra grande",unit:"unidad",weight:SIZES.extra}],
 };
-export type RecipeInput={key:string;itemId:number;quantity:number|null};
+export type RecipeInput={key:string;itemId:number;quantity:number|null;recipeUnit?:string};
 export type RecipeConfig={inputs:RecipeInput[];outputs:{key:string;itemId:number}[]};
 export type DoughSource={id:number;counts:Record<string,number>;ingredients:Record<string,number>};
 export type PlannedQuantity={itemId:number;quantity:number;weight:number};

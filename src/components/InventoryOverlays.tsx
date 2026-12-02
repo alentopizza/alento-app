@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useId, type ReactNode } from "react";
-import { X, CircleCheck, AlertTriangle } from "lucide-react";
+import { X, CircleCheck, AlertTriangle, Package } from "lucide-react";
 export function InventoryDialog({title,description,wide,full=false,busy,error,onClose,children}:{title:string;description:string;wide:boolean;full?:boolean;busy:boolean;error:string;onClose:()=>void;children:ReactNode}){
   const dialog=useRef<HTMLDialogElement>(null);
   const titleId=useId(),descriptionId=useId();
@@ -12,9 +12,9 @@ export function InventoryDialog({title,description,wide,full=false,busy,error,on
     return ()=>{if(node.open)node.close();if(previous?.isConnected)previous.focus();};
   },[]);
   return <dialog ref={dialog} aria-labelledby={titleId} aria-describedby={descriptionId} onCancel={e=>{e.preventDefault();if(!busy)onClose();}} className={"m-auto max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-neutral-200 bg-white p-0 text-neutral-950 shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm "+(full?"w-[96vw] max-w-[1440px]":"w-[calc(100%-2rem)] "+(wide?"max-w-5xl":"max-w-xl"))}>
-    <div className="sticky top-0 z-10 border-b border-neutral-100 bg-white px-4 py-3 sm:px-5">
+    <div className="sticky top-0 z-30 border-b border-neutral-200 bg-white px-4 py-4 sm:px-5">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0"><h2 id={titleId} className="alento-ui-title">{title}</h2><p id={descriptionId} className="mt-0.5 alento-ui-body text-neutral-500">{description}</p></div>
+        <div className="flex min-w-0 items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-700"><Package size={22} aria-hidden="true"/></span><div className="min-w-0"><h2 id={titleId} className="alento-ui-title uppercase">{title}</h2><p id={descriptionId} className="mt-1 alento-ui-body text-neutral-600">{description}</p></div></div>
         <button type="button" aria-label="Cerrar modal" disabled={busy} onClick={onClose} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 hover:bg-neutral-200 disabled:opacity-50"><X size={20}/></button>
       </div>
       {error&&<p role="alert" className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 alento-ui-body text-red-800">{error}</p>}

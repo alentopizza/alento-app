@@ -1,7 +1,8 @@
 "use client";
 
+import { InventoryDialog } from "@/components/InventoryOverlays";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowUpFromLine, Boxes, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, ClipboardList, ReceiptText, RefreshCcw, ShoppingCart, Coins, Layers3, Pencil, X } from "lucide-react";
+import { ArrowUpFromLine, Boxes, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, ClipboardList, ReceiptText, RefreshCcw, ShoppingCart, Coins, Layers3, Pencil } from "lucide-react";
 import { TRACE_KINDS, type TraceView } from "@/lib/inventoryTracePolicy";
 
 type Item={id:number;name:string;category:string;unit:string;balance:string;minimum:string};
@@ -157,17 +158,11 @@ export function InventoryItemTrace({item,categoryBadge,onCostSaved}:{item:Item;c
 }
 
 function CostDialog({item,summary,onClose,onRefresh,onSaved}:{item:DetailItem;summary:Summary;onClose:()=>void;onRefresh:()=>void;onSaved:()=>void}){
-  const dialog=useRef<HTMLDialogElement>(null);
   const saving=useRef(false);
   const [cost,setCost]=useState("");
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [conflict,setConflict]=useState(false);
-  useEffect(()=>{
-    const node=dialog.current;if(!node)return;
-    const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
-    node.showModal();return ()=>{if(node.open)node.close();if(previous?.isConnected)previous.focus();};
-  },[]);
   const valid=/^\d{1,10}(?:\.\d{1,8})?$/.test(cost)&&Number(cost)>0&&Number(cost)<=9999999999;
   async function submit(e:FormEvent){
     e.preventDefault();if(saving.current||!valid||conflict)return;
@@ -180,15 +175,13 @@ function CostDialog({item,summary,onClose,onRefresh,onSaved}:{item:DetailItem;su
     }catch(e){setError(e instanceof Error?e.message:"No se pudo guardar. Actualiza la ficha antes de reintentar.");}
     finally{saving.current=false;setBusy(false);}
   }
-  return <dialog ref={dialog} aria-labelledby="inventory-cost-title" onCancel={e=>{e.preventDefault();if(!saving.current)onClose();}} className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-0 text-neutral-950 shadow-2xl backdrop:bg-black/50">
-    <div className="flex items-center gap-3 border-b border-neutral-100 p-4"><span className="rounded-xl bg-red-50 p-2 text-red-700"><Coins size={22} aria-hidden="true"/></span><div className="min-w-0 flex-1"><h3 id="inventory-cost-title" className="alento-ui-title">Registrar costo inicial</h3><p className="mt-1 alento-ui-body text-neutral-600">{item.name}</p></div><button type="button" aria-label="Cerrar" disabled={busy} className={action} onClick={onClose}><X size={18}/></button></div>
-    <form onSubmit={submit} className="space-y-4 p-4">
+  return <InventoryDialog title="REGISTRAR COSTO INICIAL" description={item.name} wide={false} busy={busy} error={error} onClose={onClose}>
+    <form onSubmit={submit} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-neutral-50 p-3"><span className={label}>Existencia actual</span><strong className="alento-ui-title">{quantity(item.balance,item.unit)}</strong></div>
       <label className="block"><span className={label}>Costo por {item.unit.toUpperCase()} (COP)</span><input className={control+" w-full"} inputMode="decimal" type="text" required disabled={busy||conflict} value={cost} onChange={e=>setCost(e.target.value.replace(",","."))} placeholder="Ej. 5000"/></label>
       <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><p className={label}>Valor inicial estimado del inventario</p><p className="alento-ui-title text-emerald-800">{valid?money(Number(cost)*Number(item.balance)):"—"}</p></div>
       <p className="alento-ui-body text-neutral-600">Registra el costo real por unidad base de las existencias actuales. No modifica cantidades ni genera una salida de Caja.</p>
-      {error&&<p role="alert" className="rounded-lg bg-red-50 p-2 alento-ui-body text-red-800">{error}</p>}
       <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={busy} className={action} onClick={onClose}>Cancelar</button>{conflict?<button type="button" className={action} onClick={onRefresh}>Actualizar ficha</button>:<button type="submit" disabled={busy||!valid} className="min-h-10 rounded-xl bg-[var(--brand-red)] px-4 py-2 alento-ui-control font-bold uppercase text-white disabled:opacity-50">{busy?"Guardando…":"Guardar costo"}</button>}</div>
     </form>
-  </dialog>;
+  </InventoryDialog>;
 }

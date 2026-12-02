@@ -6,7 +6,7 @@ import { requireStaffSession } from "@/lib/auth";
 import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
 import { assertCashDateEditable, CASH_DATE_CLOSED_ERROR, CASH_SESSION_REQUIRED_ERROR, CASH_MOVEMENT_BEFORE_OPEN_ERROR } from "@/lib/cashRegisterLock";
 import { reportOperationalIncident } from "@/lib/observability";
-import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS, stockKey, stockQuantity, stockDelta, purchaseAmount, purchaseOptionalText } from "@/lib/inventoryPolicy";
+import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS, stockKey, stockQuantity, stockDelta, purchaseAmount, purchaseOptionalText, inventoryEquivalence } from "@/lib/inventoryPolicy";
 
 const clean = (v: unknown, max = 160) => typeof v === "string" ? v.trim().slice(0,max) : "";
 const fail = (error: string, status = 400) => NextResponse.json({error}, {status});
@@ -29,14 +29,18 @@ export async function GET() {
   let staff: Staff;
   try { staff = await requireStaffSession(["ADMIN","CASHIER"]); } catch(e) { return fail("Sin acceso.",e instanceof Error && e.message==="FORBIDDEN"?403:401); }
   const admin = staff.roles.includes("ADMIN");
-  const [items,purchases,movements,legacyExpenses,pendingPurchases,beverages] = await Promise.all([
-    prisma.inventoryItem.findMany({orderBy:{name:"asc"}}),
+  const [items,purchases,movements,legacyExpenses,pendingPurchases,beverages,recipes] = await Promise.all([
+    prisma.inventoryItem.findMany({orderBy:{name:"asc"},include:{_count:{select:{movements:true,purchases:true,costBases:true}},beverageLink:{select:{productId:true}}}}),
     prisma.inventoryPurchase.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
     prisma.inventoryMovement.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
     admin ? prisma.cashExpense.findMany({where:{source:"MANUAL",category:{in:["Insumos","Otros"]},inventoryPurchase:{is:null}},take:100,orderBy:{occurredAt:"desc"},select:{id:true,amount:true,category:true,subcategory:true,note:true,occurredAt:true}}) : Promise.resolve([]),
     prisma.inventoryPurchase.findMany({where:{paidAt:null},orderBy:{id:"asc"},include:{item:{select:{name:true,unit:true}}}}),
     prisma.product.findMany({where:{OR:[{type:"STANDARD",category:{slug:"bebidas"},active:true},{inventoryBeverageLink:{isNot:null}}]},orderBy:{name:"asc"},select:{id:true,name:true,active:true,inventoryBeverageLink:{select:{itemId:true,active:true,activatedAt:true}}}}),
+    prisma.inventoryProductionRecipe.findMany({select:{config:true}}),
   ]);
+  const recipeRefs=new Set<number>(),outputRefs=new Set<number>();
+  for(const r of recipes){const c=r.config as {inputs?:{itemId:number}[];outputs?:{itemId:number}[]};for(const x of c.inputs??[])recipeRefs.add(x.itemId);for(const x of c.outputs??[]){recipeRefs.add(x.itemId);outputRefs.add(x.itemId);}}
+  const editableItems=items.map(({_count,beverageLink,...i})=>({...i,canChangeUnit:i.balance.isZero()&&!_count.movements&&!_count.purchases&&!_count.costBases&&!beverageLink&&!recipeRefs.has(i.id),canRename:!outputRefs.has(i.id)}));
   const pending = await prisma.inventoryPurchase.aggregate({where:{paidAt:null},_sum:{amount:true}});
   let cashPaymentAvailable = true;
   try { await assertCashDateEditable(new Date()); }
@@ -44,7 +48,7 @@ export async function GET() {
     if (!(e instanceof Error) || ![CASH_DATE_CLOSED_ERROR,CASH_SESSION_REQUIRED_ERROR,CASH_MOVEMENT_BEFORE_OPEN_ERROR].includes(e.message)) throw e;
     cashPaymentAvailable = false;
   }
-  return NextResponse.json({items,purchases,movements,legacyExpenses,pendingPurchases,beverages,admin,cashPaymentAvailable,pending:Number(pending._sum.amount??0)});
+  return NextResponse.json({items:editableItems,purchases,movements,legacyExpenses,pendingPurchases,beverages,admin,cashPaymentAvailable,pending:Number(pending._sum.amount??0)});
 }
 export async function POST(request: NextRequest) {
   let staff: Staff;
@@ -99,13 +103,40 @@ export async function POST(request: NextRequest) {
       });
       return NextResponse.json({ok:true});
     }
+    if(action==="EDIT"){
+      if(!admin)return fail("Solo administración puede editar insumos.",403);
+      const itemId=Number(body.itemId);
+      if(!Number.isSafeInteger(itemId)||itemId<=0)return fail("Referencia inválida.");
+      const name=clean(body.name,80),category=clean(body.category),unit=clean(body.unit);
+      if(!name||!INVENTORY_CATEGORIES.some(c=>c===category)||!INVENTORY_UNITS.some(u=>u===unit))return fail("Completa nombre, categoría y unidad.");
+      const minimum=check(()=>stockQuantity(body.minimum,unit,true));
+      const gramsPerLiter=unit==="unidad"?null:check(()=>inventoryEquivalence(body.gramsPerLiter));
+      await prisma.$transaction(async tx=>{
+        await tx.$executeRaw`LOCK TABLE "InventoryProductionRecipe" IN SHARE ROW EXCLUSIVE MODE`;
+        await tx.$executeRaw`LOCK TABLE "InventoryBeverageLink" IN SHARE ROW EXCLUSIVE MODE`;
+        await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id=${itemId} FOR UPDATE`;
+        const item=await tx.inventoryItem.findUnique({where:{id:itemId},include:{_count:{select:{movements:true,purchases:true,costBases:true}},beverageLink:{select:{productId:true}}}});
+        if(!item)throw new InputError("Insumo no encontrado.");
+        if(body.expectedUnit!==item.unit||body.expectedName!==item.name||body.expectedCategory!==item.category||String(body.expectedMinimum)!==item.minimum.toString()||String(body.expectedEquivalence??"")!==(item.gramsPerLiter?.toString()??""))throw new InputError("La referencia cambió. Cierra el formulario y actualiza.");
+        const recipes=await tx.inventoryProductionRecipe.findMany({select:{config:true}});
+        const configs=recipes.map(r=>r.config as {inputs?:{itemId:number}[];outputs?:{itemId:number}[]});
+        const output=configs.some(c=>c.outputs?.some(r=>r.itemId===itemId));
+        const used=output||configs.some(c=>c.inputs?.some(r=>r.itemId===itemId));
+        if(output&&name!==item.name)throw new InputError("El nombre de una preparación vinculada está protegido.");
+        if((unit!==item.unit||category!==item.category)&&(!item.balance.isZero()||item._count.movements||item._count.purchases||item._count.costBases||item.beverageLink||used))throw new InputError("No se puede cambiar la unidad o categoría de una referencia con historial o vinculaciones. Usa una equivalencia sin alterar sus registros.");
+        const updated=await tx.inventoryItem.update({where:{id:itemId},data:{name,key:stockKey(name),category,unit,minimum,gramsPerLiter}});
+        await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_ITEM_UPDATED",entityType:"INVENTORY_ITEM",entityId:itemId,before:item,after:updated,source:"api/inventario"});
+      });
+      return NextResponse.json({ok:true});
+    }
     if (action==="CREATE") {
       if (!admin) return fail("Solo administración puede crear insumos.",403);
       const name=clean(body.name,80), category=clean(body.category),unit=clean(body.unit);
       if (!name || !INVENTORY_CATEGORIES.some(c=>c===category) || !INVENTORY_UNITS.some(u=>u===unit)) return fail("Completa nombre, categoría y unidad.");
       const minimum=check(()=>stockQuantity(body.minimum??0,unit,true));
+      const gramsPerLiter=unit==="unidad"?null:check(()=>inventoryEquivalence(body.gramsPerLiter));
       const item=await prisma.$transaction(async tx=>{
-        const created=await tx.inventoryItem.create({data:{name,key:stockKey(name),category,unit,minimum}});
+        const created=await tx.inventoryItem.create({data:{name,key:stockKey(name),category,unit,minimum,gramsPerLiter}});
         await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_ITEM_CREATED",entityType:"INVENTORY_ITEM",entityId:created.id,summary:"Insumo creado: "+name,after:created,source:"api/inventario"});
         return created;
       });
@@ -139,6 +170,7 @@ export async function POST(request: NextRequest) {
       }
       const item=await tx.inventoryItem.findUnique({where:{id:itemId}});
       if(!item) throw new InputError("Insumo no encontrado.");
+      if(body.expectedUnit!==undefined&&body.expectedUnit!==item.unit)throw new InputError("La unidad cambió. Actualiza el inventario antes de registrar.");
       if(action==="PURCHASE"&&item.category==="Preparaciones")throw new InputError("Las preparaciones ingresan mediante lotes de producción, no compras.");
       const quantity=check(()=>stockQuantity(body.quantity,item.unit,action==="COUNT"));
       const {delta,after}=check(()=>stockDelta(action,Number(item.balance),quantity));
