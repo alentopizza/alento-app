@@ -32,7 +32,7 @@ Los módulos descritos a continuación se consideran **extensiones exclusivas de
 Superficies actuales:
 
 - `/masa`;
-- `GET/POST/PATCH /api/dough-preparations`; DELETE bloqueado para conservar historial;
+- `GET/POST/PATCH/DELETE /api/dough-preparations`; DELETE solo para borradores sin lote, auditado; los registros contabilizados se conservan;
 - modelo `DoughPreparation`;
 - gramajes de bolas;
 - porcentajes de hidratación y demás ingredientes;
@@ -154,3 +154,5 @@ Navegación Marketing y comunicaciones con Push, Campañas WhatsApp y Automatiza
 
 ### Preparaciones Alentó
 La fórmula y tamaños existentes se centralizan en src/lib/doughRecipe.ts; ADN oficial y preparación de masa se integran mediante InventoryProductionBatch y /api/produccion-inventario. Conservar su carácter exclusivo; excluir las fórmulas de cualquier distribución genérica. Registros contabilizados no editables ni eliminables; reversión restringida a ADMIN. Ver docs/INVENTORY.md.
+
+La pantalla de Preparación distingue planificación y producción real. Se puede guardar, editar y eliminar un borrador sin lote; registrar el lote bloquea su preparación permanentemente, incluso después de una reversión. La eliminación de borrador no contabiliza mermas físicas. Fórmula fija y componentes compartidos; ver docs/INVENTORY.md.

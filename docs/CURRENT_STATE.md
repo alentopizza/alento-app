@@ -1137,3 +1137,6 @@ Recetas ADN/salsa/masa, producción transaccional, costos transferidos, integrac
 
 ### Inventario — referencias editables
 Edición administrativa, unidad protegida cuando hay historial o vinculación, equivalencia G/ML por insumo y selector compartido de recetas/movimientos. Migración aditiva y validaciones productivas pendientes. Ver docs/INVENTORY.md.
+
+### Cocina — preparación y lotes
+Interfaz unificada de preparación, planificación sin movimientos, borradores editables/eliminables antes de contabilizar y lotes bloqueados con consulta de resultado real. Sin migración adicional; validación de compilación e integración pendiente.

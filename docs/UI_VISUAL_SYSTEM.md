@@ -273,3 +273,6 @@ Aplicar a cada nueva superficie administrativa y a los cambios visuales de módu
 
 ### Selectores y modales de inventario
 Reutilizar InventoryDialog e InventoryItemPicker. Los selectores de referencias muestran nombre, categoría, unidad y saldo, buscador, estado vacío y conversión requerida cuando aplica; conservar interacción por teclado y foco. Las acciones de editar, abrir ficha y registrar movimientos son independientes. Los formularios de alta/edición comparten campos y validaciones, y explican restricciones históricas antes de guardar.
+
+### Preparación de Cocina
+Aprovechar el ancho útil con tarjetas alineadas, pesos oficiales visibles, historial compacto y estados explícitos de borrador/lote/revertido. Acciones destructivas separadas, confirmadas y restringidas; usar InventoryDialog y las notificaciones flotantes existentes. Mantener navegación y marca reales, no recrear elementos del mockup.

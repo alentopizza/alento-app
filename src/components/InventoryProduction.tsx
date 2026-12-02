@@ -174,8 +174,6 @@ export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged
   async function openBatch(id:number){
     if(detailLock.current)return;
     setReverseReason("");setReverseConfirmed(false);setReverseError("");setDetailError("");
-    const found=data?.batches.find(b=>b.id===id);
-    if(found){setDetail(found);return;}
     detailLock.current=true;setDetailRequest(id);
     try{const result=await api<WorkspaceData>(undefined,id);const found=result.batches[0];if(!found)throw new Error("Lote no encontrado.");setDetail(found);setDetailRequest(null);}
     catch(e){setDetailError(e instanceof Error?e.message:"No se pudo consultar el lote.");}

@@ -934,3 +934,6 @@ Lápiz ADMIN en tarjetas, editor compartido y unidades protegidas por historial/
 
 ### Correctivo de compilación y agua de masa
 Proyección común de insumos/resultados en API de producción; agua de masa en ML con compatibilidad G histórica (aproximación exclusiva para agua). Sin migración adicional; verificar Quality CI y despliegue antes de continuar. Ver docs/INVENTORY.md.
+
+### Cocina — preparación y borradores
+Rediseño de /masa conforme propuesta aprobada: tres tarjetas, tamaños, tabla de borradores/lotes, formulario compartido y registro directo con confirmación. DELETE de borradores sin lote auditado y protegido por bloqueo; lote registrado/revertido no editable ni eliminable. VER LOTE reutiliza consulta por ID. Sin migración adicional. CI, integración PostgreSQL y validación visual pendientes. Ver docs/INVENTORY.md.
