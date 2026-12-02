@@ -191,7 +191,7 @@ export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged
   if(!allowed)return direct?<section className="space-y-3">{direct}</section>:null;
   return <section className="min-w-0 space-y-3">
     {!kitchen&&<nav aria-label="Recetas y costos" className="flex flex-wrap gap-2 rounded-xl border border-neutral-200 bg-white p-2">
-      {([{id:"PREP",name:"Preparaciones",Icon:ChefHat},{id:"SPECIALTIES",name:"Especialidades",Icon:BookOpen},{id:"DIRECT",name:"Productos directos",Icon:Package}] as const).map(({id,name,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={"inline-flex min-h-10 items-center gap-2 rounded-lg px-3 alento-ui-control font-semibold uppercase "+(tab===id?"bg-[#ffcc00] text-neutral-950":"border border-neutral-200 text-neutral-700 hover:bg-neutral-50")}><Icon size={18}/>{name}</button>)}
+      {([{id:"PREP",name:"Preparaciones",Icon:ChefHat},{id:"SPECIALTIES",name:"Recetas comerciales",Icon:BookOpen},{id:"DIRECT",name:"Productos directos",Icon:Package}] as const).map(({id,name,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={"inline-flex min-h-10 items-center gap-2 rounded-lg px-3 alento-ui-control font-semibold uppercase "+(tab===id?"bg-[#ffcc00] text-neutral-950":"border border-neutral-200 text-neutral-700 hover:bg-neutral-50")}><Icon size={18}/>{name}</button>)}
     </nav>}
     {!kitchen&&tab==="DIRECT"?direct:!kitchen&&tab==="SPECIALTIES"?<InventoryPizzaRecipes onChanged={onChanged}/>:<>
       <section className="rounded-xl border border-neutral-200 bg-white p-3 sm:p-4">

@@ -1,5 +1,5 @@
 import { describe,it,expect } from "vitest";
-import { readPizzaRecipeLines,effectiveRecipe,recipeIdentity,eligibleRecipeItem,type RecipeLine,type RecipeReference,type PizzaRecipeKind } from "./inventoryPizzaRecipePolicy";
+import { readPizzaRecipeLines,effectiveRecipe,recipeIdentity,eligibleRecipeItem,commercialNeedsReview,effectiveCommercialRecipe,normalizeCommercialLine,type RecipeLine,type RecipeReference,type PizzaRecipeKind } from "./inventoryPizzaRecipePolicy";
 const items:RecipeReference[]=[
  {id:1,name:"Masa personal",category:"Preparaciones",unit:"unidad"},
  {id:2,name:"Caja 20 x 20",category:"Empaques",unit:"unidad"},
@@ -42,5 +42,30 @@ describe("recetas administrativas de pizza",()=>{
   expect(()=>validate("BASE",[])).toThrow();
   expect(validate("CRUST",[])).toEqual([]);
   expect(()=>validate("BASE",[{...base[0],quantity:""}])).toThrow();
+ });
+});
+
+describe("recetas comerciales unificadas y acompañantes",()=>{
+ it("usa el producto sin tamaño de pizza",()=>{
+  expect(recipeIdentity({kind:"SIDE",sizeId:0,targetId:9}).key).toBe("SIDE:0:9");
+  expect(()=>recipeIdentity({kind:"SIDE",sizeId:3,targetId:9})).toThrow();
+  expect(()=>recipeIdentity({kind:"SIDE",sizeId:0,targetId:0})).toThrow();
+  expect(()=>recipeIdentity({kind:"FLAVOR",sizeId:0,targetId:9})).toThrow();
+ });
+ it("permite masa preparada y cantidades independientes para acompañantes",()=>{
+  expect(validate("SIDE",[line(1,2,"unidad"),line(4,120,"g")])).toHaveLength(2);
+  expect(()=>validate("SIDE",[])).toThrow();
+  expect(validate("SIDE",[],false)).toEqual([]);
+  expect(()=>validate("SIDE",[line(6,1,"unidad")])).toThrow();
+  expect(()=>validate("SIDE",[line(1,0.5,"unidad")])).toThrow();
+ });
+ it("detecta condiciones antiguas y calcula un costo único sin perder líneas",()=>{
+  expect(commercialNeedsReview(base,items)).toBe(true);
+  const normalized=base.map(r=>normalizeCommercialLine(r,items));
+  expect(commercialNeedsReview(normalized,items)).toBe(false);
+  expect(effectiveCommercialRecipe(base,[],items)).toEqual(normalized);
+  expect(normalizeCommercialLine(line(2,1,"unidad"),items).phase).toBe("PACKAGING");
+  expect(base[1].condition).toBe("TAKEAWAY");
+  expect(effectiveCommercialRecipe(base,[line(4,180,"g","ALL","PRODUCTION","REPLACE")],items).find(r=>r.itemId===4)?.quantity).toBe(180);
  });
 });

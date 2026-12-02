@@ -1,6 +1,6 @@
 import { stockQuantity } from "./inventoryPolicy";
 
-export const PIZZA_RECIPE_KINDS=["BASE","FLAVOR","MODIFIER","CRUST"] as const;
+export const PIZZA_RECIPE_KINDS=["BASE","FLAVOR","MODIFIER","CRUST","SIDE"] as const;
 export type PizzaRecipeKind=typeof PIZZA_RECIPE_KINDS[number];
 export const CONDITIONS=["ALL","TAKEAWAY","STORE","DELIVERY","PICKUP"] as const;
 export type RecipeCondition=typeof CONDITIONS[number];
@@ -19,7 +19,8 @@ export function recipeId(value:unknown,zero=false){
 export function recipeIdentity(body:Record<string,unknown>){
   const kind=PIZZA_RECIPE_KINDS.find(k=>k===body.kind);
   if(!kind)throw new PizzaRecipeError("Tipo de receta inválido.");
-  const sizeId=recipeId(body.sizeId),targetId=recipeId(body.targetId,kind==="BASE");
+  const sizeId=recipeId(body.sizeId,kind==="SIDE"),targetId=recipeId(body.targetId,kind==="BASE");
+  if(kind==="SIDE"&&sizeId!==0)throw new PizzaRecipeError("Los acompañantes no tienen tamaño de pizza.");
   if(kind==="BASE"&&targetId!==0)throw new PizzaRecipeError("Base inválida.");
   return {kind,sizeId,targetId,key:kind+":"+sizeId+":"+targetId};
 }
@@ -39,7 +40,7 @@ export function readPizzaRecipeLines(kind:PizzaRecipeKind,raw:unknown,items:Reci
     const mode=r.mode==="REPLACE"?"REPLACE":r.mode==="ADD"?"ADD":null;
     const inherited=base.find(b=>b.itemId===itemId);
     if(!mode||mode==="REPLACE"&&(kind!=="FLAVOR"||!inherited))throw new PizzaRecipeError("Solo puedes sustituir una referencia de la base en una especialidad.");
-    if(doughIds.includes(itemId)&&(kind!=="BASE"||itemId!==expectedDoughId))throw new PizzaRecipeError("La masa del tamaño se configura exclusivamente en su base.");
+    if(doughIds.includes(itemId)&&kind!=="SIDE"&&(kind!=="BASE"||itemId!==expectedDoughId))throw new PizzaRecipeError("La masa del tamaño se configura exclusivamente en su base.");
     const condition=CONDITIONS.find(c=>c===r.condition);
     const phase=r.phase==="PRODUCTION"||r.phase==="PACKAGING"?r.phase:null;
     if(!condition||!phase)throw new PizzaRecipeError("Define la condición y etapa de consumo.");
@@ -49,6 +50,7 @@ export function readPizzaRecipeLines(kind:PizzaRecipeKind,raw:unknown,items:Reci
     if(kind==="BASE"&&itemId===expectedDoughId&&(quantity!==1||condition!=="ALL"||phase!=="PRODUCTION"||item.unit!=="unidad"))throw new PizzaRecipeError("La base debe usar una masa de su tamaño, en todos los pedidos.");
     return {itemId,quantity,unit:item.unit,condition,mode,phase};
   });
+  if(confirmed&&kind==="SIDE"&&!rows.length)throw new PizzaRecipeError("Agrega los insumos de la porción antes de confirmar.");
   if(confirmed&&kind==="BASE"&&(!expectedDoughId||!rows.some(r=>r.itemId===expectedDoughId)))throw new PizzaRecipeError("Vincula una masa del tamaño antes de confirmar la base.");
   return rows;
 }
@@ -67,4 +69,19 @@ export function effectiveRecipe(base:RecipeLine[],extra:RecipeLine[],channel:Rec
     merged.set(key,{...r,quantity:Math.round(((previous?.quantity??0)+r.quantity)*1000)/1000});
   }
   return [...merged.values()];
+}
+
+// La operación de Alentó utiliza la misma receta en todos los canales.
+export function commercialPhase(item:Pick<RecipeReference,"category">):RecipeLine["phase"]{
+  return item.category==="Empaques"?"PACKAGING":"PRODUCTION";
+}
+export function normalizeCommercialLine<T extends RecipeLine>(line:T,items:RecipeReference[]):T{
+  const item=items.find(i=>i.id===line.itemId);
+  return {...line,condition:"ALL",phase:item?commercialPhase(item):line.phase};
+}
+export function commercialNeedsReview(lines:RecipeLine[],items:RecipeReference[]){
+  return lines.some(line=>{const normalized=normalizeCommercialLine(line,items);return normalized.condition!==line.condition||normalized.phase!==line.phase;});
+}
+export function effectiveCommercialRecipe(base:RecipeLine[],extra:RecipeLine[],items:RecipeReference[]){
+  return effectiveRecipe(base.map(r=>normalizeCommercialLine(r,items)),extra.map(r=>normalizeCommercialLine(r,items)),"DELIVERY");
 }
