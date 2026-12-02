@@ -75,7 +75,7 @@ export function effectiveRecipe(base:RecipeLine[],extra:RecipeLine[],channel:Rec
 export function commercialPhase(item:Pick<RecipeReference,"category">):RecipeLine["phase"]{
   return item.category==="Empaques"?"PACKAGING":"PRODUCTION";
 }
-export function normalizeCommercialLine<T extends RecipeLine>(line:T,items:RecipeReference[]):T{
+export function normalizeCommercialLine(line:RecipeLine,items:RecipeReference[]):RecipeLine{
   const item=items.find(i=>i.id===line.itemId);
   return {...line,condition:"ALL",phase:item?commercialPhase(item):line.phase};
 }
