@@ -13,7 +13,7 @@ type TraceResult={item:DetailItem;summary:Summary;page:number;take:number;total:
 type ResponseState={key:string;data?:TraceResult;error?:string};
 
 const money=(n:string|number)=>Number(n).toLocaleString("es-CO",{style:"currency",currency:"COP",minimumFractionDigits:0,maximumFractionDigits:2});
-const costMoney=(n:string|number)=>Number(n).toLocaleString("es-CO",{style:"currency",currency:"COP",minimumFractionDigits:0,maximumFractionDigits:8});
+const costMoney=(n:string|number)=>Number(n).toLocaleString("es-CO",{style:"currency",currency:"COP",minimumFractionDigits:0,maximumFractionDigits:Number(n)>=1?2:12});
 const qty=(n:string|number)=>Number(n).toLocaleString("es-CO",{maximumFractionDigits:3});
 const date=(s:string)=>new Date(s).toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"short",timeStyle:"short"});
 const unit=(u:string,n:string|number)=>u==="unidad"?Math.abs(Number(n))===1?"UNIDAD":"UNIDADES":u.toUpperCase();
@@ -63,7 +63,7 @@ function PurchaseRows({rows,u}:{rows:Purchase[];u:string}){
   return <Table titles={["Recepción / factura","Proveedor / detalle","Cantidad","Costo unitario","Valor total","Pago"]}>{rows.map(p=><tr key={p.id} className="hover:bg-neutral-50">
     <td className={cell}><p>{date(p.receivedAt)}</p><p className="mt-1 alento-ui-label text-neutral-500">Compra #{p.id}{p.invoice?" · Factura "+p.invoice:" · Sin factura registrada"}</p></td>
     <td className={cell}><p className="break-words">{p.supplier}</p><p className="mt-1 alento-ui-label text-neutral-500">{p.condition}{p.packages!=null?" · "+p.packages+" paquetes":""}{p.expiresAt?" · Vence "+p.expiresAt.slice(0,10).split("-").reverse().join("/"):""}</p></td>
-    <td className={cell}>{quantity(p.quantity,u)}</td><td className={cell}>{p.unitCost!=null?money(p.unitCost)+" / "+u.toUpperCase():"—"}</td><td className={cell}><strong className="alento-ui-status tabular-nums">{money(p.amount)}</strong></td>
+    <td className={cell}>{quantity(p.quantity,u)}</td><td className={cell}>{p.unitCost!=null?costMoney(p.unitCost)+" / "+u.toUpperCase():"—"}</td><td className={cell}><strong className="alento-ui-status tabular-nums">{money(p.amount)}</strong></td>
     <td className={cell}><Tag tone={p.paidAt?"bg-emerald-50 text-emerald-800":"bg-amber-50 text-amber-900"}>{p.paidAt?"Pagada":"Pendiente"}</Tag>{p.paidAt&&<p className="mt-1 alento-ui-label text-neutral-500">{p.paymentMethod??"Sin especificar"} · {date(p.paidAt)}{p.cashExpenseId!=null?" · Salida #"+p.cashExpenseId:""}</p>}</td>
   </tr>)}</Table>;
 }
@@ -123,13 +123,13 @@ export function InventoryItemTrace({item,categoryBadge,onCostSaved}:{item:Item;c
       <Metric title="Costo unitario promedio" value={summary?summary.averageCost!=null?costMoney(summary.averageCost):Number(actual.balance)<=0?"Sin existencias":"COSTO PENDIENTE":"—"} detail={"POR "+u.toUpperCase()} icon={<Coins size={18} aria-hidden="true"/>} tone="bg-neutral-50"/>
       <Metric title="Valor del inventario" value={summary?summary.inventoryValue!=null?money(summary.inventoryValue):Number(actual.balance)<0?"Saldo negativo":"COSTO PENDIENTE":"—"} icon={<Layers3 size={18} aria-hidden="true"/>} tone="bg-amber-50"/>
       <Metric title={u==="unidad"?"Unidades compradas":"Cantidad comprada"} value={summary?quantity(summary.boughtQuantity,u):"—"} icon={<ShoppingCart size={18} aria-hidden="true"/>} tone="bg-sky-50"/>
-      <Metric title="Salidas por venta" value={summary?quantity(summary.salesOut,u):"—"} icon={<ArrowUpFromLine size={18} aria-hidden="true"/>} tone="bg-red-50"/>
       <Metric title="Valor de compras" value={summary?money(summary.boughtAmount):"—"} icon={<ReceiptText size={18} aria-hidden="true"/>} tone="bg-violet-50"/>
+      <Metric title="Salidas por venta" value={summary?quantity(summary.salesOut,u):"—"} icon={<ArrowUpFromLine size={18} aria-hidden="true"/>} tone="bg-red-50"/>
     </div>
     <div className="flex flex-wrap gap-x-4 gap-y-2 rounded-lg bg-neutral-50 p-3 alento-ui-control text-neutral-700">
-      <span>Reintegros: <strong>{summary?quantity(summary.salesReturned,u):"—"}</strong></span>
-      <span>Salidas manuales: <strong>{summary?quantity(summary.manualOut,u):"—"}</strong></span>
-      {summary?.canSetCost&&<button type="button" className={action+" ml-auto uppercase border-red-200 text-red-700"} onClick={()=>setCostOpen(true)}><Pencil size={16} aria-hidden="true"/>Registrar costo inicial</button>}
+      <span className="uppercase">Reintegros: <strong>{summary?quantity(summary.salesReturned,u):"—"}</strong></span>
+      <span className="uppercase">Salidas manuales: <strong>{summary?quantity(summary.manualOut,u):"—"}</strong></span>
+      {summary?.canSetCost&&<button type="button" className="ml-auto inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2 alento-ui-control font-bold uppercase text-red-700 hover:bg-red-50" onClick={()=>setCostOpen(true)}><Pencil size={16} aria-hidden="true"/>Registrar costo inicial</button>}
     </div>
     <nav aria-label="Ficha del insumo" className="flex flex-wrap gap-1 border-b-2 border-[#ffcc00]">
       {views.map(({id,label:caption,Icon})=><button key={id} type="button" aria-pressed={view===id} onClick={()=>{setView(id);setPage(1);}} className={"inline-flex min-h-11 items-center gap-2 rounded-t-xl px-3 py-2 alento-ui-control uppercase "+(view===id?"bg-[#ffcc00] text-neutral-950":"border border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50")}><Icon size={18} aria-hidden="true"/>{caption}</button>)}
@@ -181,7 +181,7 @@ function CostDialog({item,summary,onClose,onRefresh,onSaved}:{item:DetailItem;su
     <div className="flex items-center gap-3 border-b border-neutral-100 p-4"><span className="rounded-xl bg-red-50 p-2 text-red-700"><Coins size={22} aria-hidden="true"/></span><div className="min-w-0 flex-1"><h3 id="inventory-cost-title" className="alento-ui-title">Registrar costo inicial</h3><p className="mt-1 alento-ui-body text-neutral-600">{item.name}</p></div><button type="button" aria-label="Cerrar" disabled={busy} className={action} onClick={onClose}><X size={18}/></button></div>
     <form onSubmit={submit} className="space-y-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-neutral-50 p-3"><span className={label}>Existencia actual</span><strong className="alento-ui-title">{quantity(item.balance,item.unit)}</strong></div>
-      <label className="block"><span className={label}>Costo por {item.unit.toUpperCase()} (COP)</span><input className={control+" w-full"} inputMode="decimal" type="text" autoFocus required disabled={busy||conflict} value={cost} onChange={e=>setCost(e.target.value.replace(",","."))} placeholder="Ej. 5000"/></label>
+      <label className="block"><span className={label}>Costo por {item.unit.toUpperCase()} (COP)</span><input className={control+" w-full"} inputMode="decimal" type="text" required disabled={busy||conflict} value={cost} onChange={e=>setCost(e.target.value.replace(",","."))} placeholder="Ej. 5000"/></label>
       <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><p className={label}>Valor inicial estimado del inventario</p><p className="alento-ui-title text-emerald-800">{valid?money(Number(cost)*Number(item.balance)):"—"}</p></div>
       <p className="alento-ui-body text-neutral-600">Registra el costo real por unidad base de las existencias actuales. No modifica cantidades ni genera una salida de Caja.</p>
       {error&&<p role="alert" className="rounded-lg bg-red-50 p-2 alento-ui-body text-red-800">{error}</p>}

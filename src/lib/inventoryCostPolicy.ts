@@ -1,7 +1,7 @@
-// Cantidades en milésimas y costos en ocho decimales de COP; no usar float para valoración.
+// Cantidades en milésimas y cálculo de costo con doce decimales de COP; base inicial de ocho decimales.
 export type CostBasis = {balance:string;unitCost:string};
 export type CostMovement = {kind:string;quantity:string;balanceAfter:string;orderId:number|null;purchaseAmount:string|null};
-const Q=BigInt(1000), C=BigInt(100000000);
+const Q=BigInt(1000), C=BigInt(100000000), INTERNAL=BigInt(10000);
 function scaled(value:string,places:number):bigint {
   const match=/^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
   if(!match || (match[3]??"").length>places)throw new Error("Decimal de inventario inválido.");
@@ -21,7 +21,7 @@ export function parseInitialCost(value:unknown){
 type Lot={quantity:bigint;cost:bigint|null};
 export function calculateInventoryCost(basis:CostBasis|null,movements:Iterable<CostMovement>,currentBalance:string){
   let balance=basis?scaled(basis.balance,3):BigInt(0);
-  let avg:bigint|null=basis?scaled(basis.unitCost,8):null;
+  let avg:bigint|null=basis?scaled(basis.unitCost,8)*INTERNAL:null;
   const sales=new Map<number,Lot[]>();
   for(const m of movements){
     const delta=scaled(m.quantity,3), after=scaled(m.balanceAfter,3), before=balance;
@@ -45,7 +45,7 @@ export function calculateInventoryCost(basis:CostBasis|null,movements:Iterable<C
     }
     if(after<=BigInt(0)){avg=null;}
     else if(m.kind==="PURCHASE"&&delta>BigInt(0)&&m.purchaseAmount!==null){
-      const amount=scaled(m.purchaseAmount,2)*BigInt(1000000);
+      const amount=scaled(m.purchaseAmount,2)*BigInt(1000000)*INTERNAL;
       if(amount<=BigInt(0))avg=null;
       else if(before<=BigInt(0))avg=div(amount*Q,delta);
       else if(avg!==null)avg=div(before*avg+amount*Q,after);
@@ -62,6 +62,6 @@ export function calculateInventoryCost(basis:CostBasis|null,movements:Iterable<C
   const actual=scaled(currentBalance,3);
   if(actual!==balance)avg=null;
   if(actual<=BigInt(0))return {averageCost:null,inventoryValue:actual===BigInt(0)?"0.00":null};
-  if(avg===null)return {averageCost:null,inventoryValue:null};
-  return {averageCost:format(avg,8),inventoryValue:format(div(actual*avg,Q*BigInt(1000000)),2)};
+  if(avg===null||avg<=BigInt(0))return {averageCost:null,inventoryValue:null};
+  return {averageCost:format(avg,12),inventoryValue:format(div(actual*avg,Q*BigInt(1000000)*INTERNAL),2)};
 }

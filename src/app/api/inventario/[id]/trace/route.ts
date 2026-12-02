@@ -47,7 +47,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{id:strin
       };
       if(view==="PURCHASES"){
         const rows=await tx.inventoryPurchase.findMany({where:purchaseWhere,orderBy:[{receivedAt:"desc"},{id:"desc"}],skip,take,select:{id:true,quantity:true,amount:true,packages:true,supplier:true,condition:true,invoice:true,expiresAt:true,receivedAt:true,paidAt:true,paymentMethod:true,cashExpenseId:true}});
-        return {item,summary,view,page,take,total:buys._count._all,rows:rows.map(p=>({...p,unitCost:p.quantity.gt(0)?p.amount.dividedBy(p.quantity).toDecimalPlaces(2).toString():null}))};
+        return {item,summary,view,page,take,total:buys._count._all,rows:rows.map(p=>({...p,unitCost:p.quantity.gt(0)?p.amount.dividedBy(p.quantity).toDecimalPlaces(12).toString():null}))};
       }
       const where={...movementWhere,...(kind?{kind}:{})};
       const rows=await tx.inventoryMovement.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],skip,take,select:{id:true,kind:true,quantity:true,balanceAfter:true,note:true,actorName:true,orderId:true,createdAt:true,purchase:{select:{id:true,amount:true,quantity:true,invoice:true,supplier:true}}}});
@@ -73,6 +73,7 @@ export async function POST(request:NextRequest,{params}:{params:Promise<{id:stri
   let unitCost:string;
   try{
     body=await request.json();
+    if(!body||typeof body!=="object"||Array.isArray(body))return fail("Solicitud inválida.");
     unitCost=parseInitialCost(body.unitCost);
     if(typeof body.expectedBalance!=="string"||!/^\d{1,13}(?:\.\d{1,3})?$/.test(body.expectedBalance))return fail("Saldo esperado inválido.");
     for(const value of [body.expectedMovementId,body.expectedBasisId]){

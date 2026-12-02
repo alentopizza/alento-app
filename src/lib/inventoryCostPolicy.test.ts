@@ -4,9 +4,10 @@ const m=(kind:string,quantity:string,balanceAfter:string,purchaseAmount:string|n
 const basis={balance:"7",unitCost:"5000"};
 describe("valoración de existencias",()=>{
   it("valora el saldo inicial y pondera compras",()=>{
-    expect(c(basis,[],"7")).toEqual({averageCost:"5000.00000000",inventoryValue:"35000.00"});
-    expect(c(basis,[m("PURCHASE","5","12","30000")],"12")).toEqual({averageCost:"5416.66666667",inventoryValue:"65000.00"});
+    expect(c(basis,[],"7")).toEqual({averageCost:"5000.000000000000",inventoryValue:"35000.00"});
+    expect(c(basis,[m("PURCHASE","5","12","30000")],"12")).toEqual({averageCost:"5416.666666666667",inventoryValue:"65000.00"});
     expect(c(null,[m("PURCHASE","3","3","15000")],"3").inventoryValue).toBe("15000.00");
+    expect(c(null,[m("PURCHASE","1000000000","1000000000","1")],"1000000000")).toEqual({averageCost:"0.000000001000",inventoryValue:"1.00"});
   });
   it("descuenta al costo y reintegra al costo de la salida identificada",()=>{
     expect(c(basis,[m("SALE","-1","6",null,1)],"6").inventoryValue).toBe("30000.00");
