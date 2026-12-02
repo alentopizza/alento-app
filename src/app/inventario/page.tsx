@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Boxes, ClipboardCheck, Package, ReceiptText, ArrowLeftRight, RefreshCcw, Plus, Milk, AlertTriangle, CircleCheck, Search, ArrowDownToLine, ArrowUpFromLine, Utensils, X, ShoppingCart, Wallet, CalendarDays, UserRound, FileText } from "lucide-react";
+import { Boxes, ClipboardCheck, Package, ReceiptText, ArrowLeftRight, RefreshCcw, Plus, Milk, AlertTriangle, CircleCheck, Search, ArrowDownToLine, ArrowUpFromLine, Utensils, X, ShoppingCart, Wallet, CalendarDays, UserRound, FileText, ChevronRight } from "lucide-react";
 import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS } from "@/lib/inventoryPolicy";
 import { CASH_EXPENSE_CATEGORIES } from "@/lib/cashExpenseCatalog";
 import { InventoryBeverageLinks, type Beverage } from "@/components/InventoryBeverageLinks";
 import { InventoryMovementForm } from "@/components/InventoryMovementForm";
+import { InventoryItemTrace } from "@/components/InventoryItemTrace";
 
 type Item = { id:number; name:string; category:string; unit:string; balance:string; minimum:string };
 type Purchase = { id:number; itemId:number; item:{name:string;unit:string}; quantity:string; amount:string; packages:number|null; supplier:string; condition:string; invoice:string|null; expiresAt:string|null; receivedAt:string; paidAt:string|null; paymentMethod:string|null; cashExpenseId:number|null };
@@ -48,7 +49,7 @@ function InventoryCategoryBadge({category}:{category:string}){
   return <span className={"inline-flex max-w-full rounded-md border px-2 py-0.5 alento-ui-label uppercase tracking-wide "+categoryStyle(category)}>{category}</span>;
 }
 
-function InventoryStockCard({item,busy,onIncome,onOutcome}:{item:Item;busy:boolean;onIncome:()=>void;onOutcome:()=>void}){
+function InventoryStockCard({item,busy,onIncome,onOutcome,onTrace}:{item:Item;busy:boolean;onIncome:()=>void;onOutcome:()=>void;onTrace:()=>void}){
   const balance=Number(item.balance);
   const low=balance<=Number(item.minimum);
   const critical=balance<=0;
@@ -57,13 +58,15 @@ function InventoryStockCard({item,busy,onIncome,onOutcome}:{item:Item;busy:boole
   const CategoryIcon=item.category==="Bebidas"?Milk:item.category==="Ingredientes"?Utensils:Package;
   const tone=critical?"bg-red-50 text-red-700":low?"bg-amber-50 text-amber-800":"bg-emerald-50 text-emerald-800";
   const categoryTone=categoryStyle(item.category);
-  return <article className={"flex min-w-0 flex-col rounded-xl border border-neutral-200 border-l-[3px] bg-white p-3 shadow-sm transition-shadow hover:shadow-md "+(critical?"border-l-red-600":low?"border-l-amber-400":"border-l-emerald-500")}>
+  return <article className={"relative flex min-w-0 flex-col rounded-xl border border-neutral-200 border-l-[3px] bg-white p-3 shadow-sm transition-shadow hover:shadow-md focus-within:ring-2 focus-within:ring-amber-400 "+(critical?"border-l-red-600":low?"border-l-amber-400":"border-l-emerald-500")}>
+    <button type="button" aria-label={"Ver ficha de trazabilidad de "+item.name} title="Ver ficha de trazabilidad" disabled={busy} onClick={onTrace} className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:cursor-default"/>
     <div className="flex min-w-0 items-start gap-2">
       <div className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border "+categoryTone}><CategoryIcon size={19} aria-hidden="true"/></div>
       <div className="min-w-0 flex-1">
         <h3 className="alento-ui-status break-words text-neutral-950">{item.name}</h3>
         <div className="mt-1"><InventoryCategoryBadge category={item.category}/></div>
       </div>
+      <ChevronRight size={18} className="mt-1 shrink-0 text-neutral-400" aria-hidden="true"/>
     </div>
     <div className="mt-2 flex flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
       <div className="min-w-0">
@@ -75,7 +78,7 @@ function InventoryStockCard({item,busy,onIncome,onOutcome}:{item:Item;busy:boole
         <div className="mt-1 flex flex-wrap items-baseline justify-end gap-x-1.5 gap-y-0"><span className="alento-ui-label whitespace-nowrap uppercase tracking-wide text-neutral-600">Stock mínimo</span><span className="alento-ui-control whitespace-nowrap tabular-nums font-bold text-neutral-800">{qty(item.minimum)} {unitName(item.unit,item.minimum)}</span></div>
       </div>
     </div>
-    <div className="mt-2 grid grid-cols-2 gap-1.5 border-t border-neutral-100 pt-2">
+    <div className="relative z-20 mt-2 grid grid-cols-2 gap-1.5 border-t border-neutral-100 pt-2">
       <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-[var(--brand-red)] px-1.5 py-1 alento-ui-control font-bold uppercase tracking-wide text-white hover:brightness-95 disabled:opacity-50" disabled={busy} onClick={onIncome}><ArrowDownToLine size={15} className="shrink-0" aria-hidden="true"/>INGRESO</button>
       <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-neutral-300 px-1.5 py-1 text-center alento-ui-control font-bold uppercase tracking-wide text-neutral-900 hover:bg-neutral-50 disabled:opacity-50" disabled={busy} onClick={onOutcome}><ArrowUpFromLine size={15} className="shrink-0" aria-hidden="true"/>SALIDA</button>
     </div>
@@ -153,7 +156,7 @@ function InventoryMovementRecord({movement:m,category}:{movement:Movement;catego
   </article>;
 }
 
-function InventoryDialog({title,description,wide,busy,error,onClose,children}:{title:string;description:string;wide:boolean;busy:boolean;error:string;onClose:()=>void;children:ReactNode}){
+function InventoryDialog({title,description,wide,full=false,busy,error,onClose,children}:{title:string;description:string;wide:boolean;full?:boolean;busy:boolean;error:string;onClose:()=>void;children:ReactNode}){
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
     const node=dialog.current;
@@ -162,7 +165,7 @@ function InventoryDialog({title,description,wide,busy,error,onClose,children}:{t
     node.showModal();
     return ()=>{if(node.open)node.close();if(previous?.isConnected)previous.focus();};
   },[]);
-  return <dialog ref={dialog} aria-labelledby="inventory-modal-title" aria-describedby="inventory-modal-description" onCancel={e=>{e.preventDefault();if(!busy)onClose();}} className={"m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-neutral-200 bg-white p-0 text-neutral-950 shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm "+(wide?"max-w-5xl":"max-w-xl")}>
+  return <dialog ref={dialog} aria-labelledby="inventory-modal-title" aria-describedby="inventory-modal-description" onCancel={e=>{e.preventDefault();if(!busy)onClose();}} className={"m-auto max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-2xl border border-neutral-200 bg-white p-0 text-neutral-950 shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm "+(full?"w-[96vw] max-w-[1440px]":"w-[calc(100%-2rem)] "+(wide?"max-w-5xl":"max-w-xl"))}>
     <div className="sticky top-0 z-10 border-b border-neutral-100 bg-white px-4 py-3 sm:px-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0"><h2 id="inventory-modal-title" className="alento-ui-title">{title}</h2><p id="inventory-modal-description" className="mt-0.5 alento-ui-body text-neutral-500">{description}</p></div>
@@ -221,6 +224,7 @@ export default function InventoryPage(){
   const [query,setQuery]=useState("");
   const [categoryFilter,setCategoryFilter]=useState("");
   const [modal,setModal]=useState<InventoryModal|null>(null);
+  const [traceItem,setTraceItem]=useState<Item|null>(null);
   const [itemId,setItemId]=useState("");
   const [initialMovement,setInitialMovement]=useState<"COUNT"|"OUT"|undefined>();
   const [method,setMethod]=useState("Efectivo");
@@ -301,7 +305,7 @@ export default function InventoryPage(){
       {tabs.map(({id,label:caption,Icon})=><button key={id} type="button" disabled={busy} onClick={()=>changeTab(id)} aria-current={tab===id?"page":undefined} className={"alento-ui-control flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1.5 "+(tab===id?"bg-[#ffcc00] text-neutral-950":"text-neutral-700 hover:bg-neutral-100")}><Icon size={18} aria-hidden="true"/>{caption}</button>)}
       {data.admin&&<button type="button" disabled={busy||loading} className={primary+" ml-auto uppercase tracking-wide shadow-sm hover:brightness-95"} onClick={()=>openModal("CREATE")}><Plus size={18} aria-hidden="true"/>NUEVO INSUMO</button>}
     </nav>
-    {!modal&&!busy&&(notice||error)&&typeof document!=="undefined"&&createPortal(
+    {!modal&&!traceItem&&!busy&&(notice||error)&&typeof document!=="undefined"&&createPortal(
       <div className="pointer-events-none fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[250] flex flex-col gap-2 sm:left-auto sm:right-4 sm:w-96">
         {notice&&<InventoryToast key={"success:"+notice} message={notice} success onClose={dismissNotice}/>}
         {error&&<InventoryToast key={"error:"+error} message={error} success={false} onClose={dismissError}/>}
@@ -319,7 +323,7 @@ export default function InventoryPage(){
         </div>
         <div className="@container mt-3">
         <div className="grid grid-cols-1 gap-2.5 @min-[540px]:grid-cols-2 @min-[810px]:grid-cols-3 @min-[1120px]:grid-cols-4">
-          {filtered.map(i=><InventoryStockCard key={i.id} item={i} busy={busy||loading} onIncome={()=>openModal("PURCHASE",i)} onOutcome={()=>openModal("COUNT",i,"OUT")}/>)}
+          {filtered.map(i=><InventoryStockCard key={i.id} item={i} busy={busy||loading} onIncome={()=>openModal("PURCHASE",i)} onOutcome={()=>openModal("COUNT",i,"OUT")} onTrace={()=>setTraceItem(i)}/>)}
           {!loading&&filtered.length===0&&<div className="col-span-full rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-8 text-center"><Boxes className="mx-auto mb-3 text-neutral-400" size={30}/><p className="alento-ui-title">No hay referencias para mostrar</p><p className="mt-1 alento-ui-body text-neutral-500">Crea un insumo o vincula una bebida del menú y registra su conteo inicial.</p><button type="button" onClick={()=>changeTab("LINKS")} className={secondary+" mt-3"}>Ver bebidas del menú</button></div>}
         </div></div>
       </section>
@@ -339,6 +343,9 @@ export default function InventoryPage(){
         <div className="min-w-0 @min-[720px]:col-span-2 @min-[1200px]:col-span-1">{pendingPanel}</div>
       </div>
     </div>}
+    {traceItem&&!modal&&<InventoryDialog key={"trace-"+traceItem.id} title={traceItem.name} description="Ficha de trazabilidad del insumo" wide full busy={false} error="" onClose={()=>setTraceItem(null)}>
+      <InventoryItemTrace key={traceItem.id} item={traceItem} categoryBadge={<InventoryCategoryBadge category={traceItem.category}/>}/>
+    </InventoryDialog>}
     {modal&&<InventoryDialog key={modal} title={modal==="CREATE"?"Nuevo insumo":modal==="PURCHASE"?"Registrar ingreso":"Salida / ajuste"} description={modal==="CREATE"?"Crea una referencia de inventario.":modal==="PURCHASE"?"Recibe mercancía y registra su pago en una sola operación.":"Registra una salida o compara existencias físicas."} wide={modal!=="CREATE"} busy={busy} error={error} onClose={closeModal}>
       {modal==="CREATE"?<form onSubmit={create} className="grid gap-3 sm:grid-cols-2">
         <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:col-span-2 sm:grid-cols-2">
