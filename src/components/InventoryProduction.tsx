@@ -28,8 +28,8 @@ const descriptions={ADN:"Aceite preparado con orégano y ajo en polvo.",SAUCE:"T
 const icons={ADN:Droplet,SAUCE:CookingPot,DOUGH:ChefHat};
 const kinds:ProductionKind[]=["ADN","DOUGH","SAUCE"];
 
-async function api<T>(body?:Record<string,unknown>):Promise<T>{
-  const res=await fetch("/api/produccion-inventario",body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"}:{cache:"no-store"});
+async function api<T>(body?:Record<string,unknown>,batchId?:number):Promise<T>{
+  const res=await fetch("/api/produccion-inventario"+(batchId===undefined?"":"?batchId="+batchId),body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),cache:"no-store"}:{cache:"no-store"});
   const data=await res.json();
   if(!res.ok)throw new Error(data.error||"No fue posible realizar la operación.");
   return data as T;
@@ -121,8 +121,8 @@ export function ProductionLotDialog({kind,dough,onClose,onSaved}:{kind:Productio
     <form onSubmit={review} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><Status>Borrador</Status><p className="alento-ui-label text-neutral-500">CONFIRMA CANTIDADES REALES</p></div>
       {kind==="DOUGH"?<fieldset disabled={locked} className="grid grid-cols-2 gap-3 md:grid-cols-4">{OUTPUTS.DOUGH.map(o=><label key={o.key}><span className={label}>{o.name} · {o.weight} G</span><input className={control} type="number" min="0" max={dough?.counts[o.key]??0} step="1" required value={counts[o.key]} onChange={e=>{invalidate();setCounts(c=>({...c,[o.key]:e.target.value}));}}/><p className="mt-1 alento-ui-label text-neutral-500">Planificadas: {dough?.counts[o.key]??0}</p></label>)}</fieldset>:<fieldset disabled={locked} className="grid gap-3 sm:grid-cols-2">
-        <label><span className={label}>{kind==="ADN"?"Litros de aceite":"Cantidad de recetas base (4.000 G de pasta)"}</span><input className={control} type="number" min="0.001" max="1000" step="0.001" required value={scale} onChange={e=>{invalidate();setScale(e.target.value);}}/></label>
-        <label><span className={label}>Rendimiento real (G)</span><input className={control} type="number" min="0.001" max="1000000000" step="0.001" required placeholder="Pesar preparación" value={yieldGrams} onChange={e=>{invalidate();setYieldGrams(e.target.value);}}/></label>
+        <label><span className={label}>{kind==="ADN"?"Litros de aceite utilizados":"Cantidad de recetas base (4.000 G de pasta)"}</span><input className={control} type="number" min="0.001" max="1000" step="0.001" required value={scale} onChange={e=>{invalidate();setScale(e.target.value);}}/></label>
+        <label><span className={label}>Peso real obtenido (G)</span><input className={control} type="number" min="0.001" max="1000000000" step="0.001" required placeholder="Pesar preparación" value={yieldGrams} onChange={e=>{invalidate();setYieldGrams(e.target.value);}}/></label>
       </fieldset>}
       <div className="grid items-start gap-4 md:grid-cols-2">
         <section className="min-w-0 space-y-2"><h3 className="flex items-center gap-2 alento-ui-status uppercase"><Package size={19}/>Insumos a consumir</h3>
@@ -138,12 +138,12 @@ export function ProductionLotDialog({kind,dough,onClose,onSaved}:{kind:Productio
         <label className="flex items-start gap-2 alento-ui-body text-neutral-800"><input type="checkbox" className="mt-1 accent-yellow-500" checked={confirmed} disabled={locked} onChange={e=>setConfirmed(e.target.checked)}/><span>Confirmo que los insumos aún no se descontaron y que el resultado físico de este lote no está registrado en inventario.</span></label>
         {!preview.completeCost&&<label className="flex items-start gap-2 alento-ui-body text-amber-900"><input type="checkbox" className="mt-1 accent-yellow-500" checked={acceptUnknownCost} disabled={locked} onChange={e=>setAcceptUnknownCost(e.target.checked)}/><span>Hay insumos sin costo conocido. Acepto registrar el lote con valoración pendiente.</span></label>}
       </div>}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-3"><p className="alento-ui-body text-neutral-600">La producción no genera una salida de Caja.</p><div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={busy} onClick={onClose}>Cancelar</button>{preview&&<button type="button" className={primary} disabled={busy||!confirmed||(!preview.completeCost&&!acceptUnknownCost)} onClick={()=>void post()}>{busy?"Registrando…":"Registrar en inventario"}</button>}</div></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-3"><p className="alento-ui-body text-neutral-600">La producción no genera una salida de Caja.</p><div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={busy} onClick={onClose}>Cancelar</button>{preview&&<button type="button" className={primary} disabled={busy||!confirmed||(!preview.completeCost&&!acceptUnknownCost)} onClick={()=>void post()}>{busy?"Registrando…":"Registrar lote"}</button>}</div></div>
     </form>
   </InventoryDialog>;
 }
 
-export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged,refreshKey}:{canConfigure:boolean;kitchen?:boolean;direct?:ReactNode;onChanged:()=>void;refreshKey?:string}){
+export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged,refreshKey,onNewDough,renderKitchenContent}:{canConfigure:boolean;kitchen?:boolean;direct?:ReactNode;onChanged:()=>void;refreshKey?:string;onNewDough?:()=>void;renderKitchenContent?:(openBatch:(id:number)=>void,recipeReady:boolean)=>ReactNode}){
   const allowed=canConfigure||kitchen;
   const [tab,setTab]=useState<"PREP"|"SPECIALTIES"|"DIRECT">("PREP");
   const [data,setData]=useState<WorkspaceData|null>(null);
@@ -152,6 +152,9 @@ export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged
   const [config,setConfig]=useState<ProductionKind|null>(null);
   const [lot,setLot]=useState<ProductionKind|null>(null);
   const [detail,setDetail]=useState<Batch|null>(null);
+  const [detailRequest,setDetailRequest]=useState<number|null>(null);
+  const [detailError,setDetailError]=useState("");
+  const detailLock=useRef(false);
   const [reversing,setReversing]=useState(false);
   const [reverseReason,setReverseReason]=useState("");
   const [reverseConfirmed,setReverseConfirmed]=useState(false);
@@ -168,6 +171,16 @@ export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged
   },[allowed]);
   useEffect(()=>{void load();},[load,refreshKey]);
   function changed(message:string){setConfig(null);setLot(null);setNotice(message);void load();onChanged();}
+  async function openBatch(id:number){
+    if(detailLock.current)return;
+    setReverseReason("");setReverseConfirmed(false);setReverseError("");setDetailError("");
+    const found=data?.batches.find(b=>b.id===id);
+    if(found){setDetail(found);return;}
+    detailLock.current=true;setDetailRequest(id);
+    try{const result=await api<WorkspaceData>(undefined,id);const found=result.batches[0];if(!found)throw new Error("Lote no encontrado.");setDetail(found);setDetailRequest(null);}
+    catch(e){setDetailError(e instanceof Error?e.message:"No se pudo consultar el lote.");}
+    finally{detailLock.current=false;}
+  }
   async function reverse(){
     if(!detail||reverseLock.current||!reverseConfirmed||reverseReason.trim().length<5)return;
     reverseLock.current=true;setReversing(true);setReverseError("");
@@ -182,24 +195,27 @@ export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged
     </nav>}
     {!kitchen&&tab==="DIRECT"?direct:!kitchen&&tab==="SPECIALTIES"?<div className="rounded-xl border border-neutral-200 bg-white p-5"><h2 className="alento-ui-title">RECETAS DE ESPECIALIDADES</h2><p className="mt-2 alento-ui-body text-neutral-600">Primero configura y valida las preparaciones internas. Las recetas de pizzas y su consumo automático corresponden a la siguiente etapa.</p></div>:<>
       <section className="rounded-xl border border-neutral-200 bg-white p-3 sm:p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-3"><div className="rounded-xl bg-neutral-950 p-2.5 text-[#ffcc00]"><ChefHat size={22}/></div><div><h2 className="alento-ui-title uppercase">{kitchen?"ADN y salsa":"Preparaciones"}</h2><p className="alento-ui-body text-neutral-600">Recetas base y lotes de producción.</p></div></div><button type="button" className={button} disabled={loading} onClick={()=>void load()}><RefreshCcw size={16}/>Actualizar</button></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-3"><div className="rounded-xl bg-neutral-950 p-2.5 text-[#ffcc00]"><ChefHat size={22}/></div><div><h2 className="alento-ui-title uppercase">{kitchen?"Preparaciones internas":"Preparaciones"}</h2><p className="alento-ui-body text-neutral-600">Recetas base y lotes de producción.</p></div></div><button type="button" className={button} disabled={loading} onClick={()=>void load()}><RefreshCcw size={16}/>Actualizar</button></div>
         {error&&<p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 alento-ui-body text-red-800">{error}</p>}
-        {loading&&!data?<p role="status" className="p-5 alento-ui-body text-neutral-500">Consultando preparaciones…</p>:<div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">{kinds.filter(k=>!kitchen||k!=="DOUGH").map(kind=>{
+        {loading&&!data?<p role="status" className="p-5 alento-ui-body text-neutral-500">Consultando preparaciones…</p>:<div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">{kinds.filter(k=>!kitchen||k!=="DOUGH"||Boolean(onNewDough)).map(kind=>{
           const recipe=data?.recipes.find(r=>r.kind===kind);
           const Icon=icons[kind];
-          return <article key={kind} className="flex min-w-0 flex-col gap-3 rounded-xl border border-neutral-200 p-3">
-            <div className="flex items-start gap-3"><div className="rounded-xl bg-teal-50 p-2.5 text-teal-800"><Icon size={24}/></div><div className="min-w-0 flex-1"><h3 className="alento-ui-status uppercase">{PRODUCTION_NAMES[kind]}</h3><p className="mt-1 alento-ui-body text-neutral-600">{descriptions[kind]}</p></div></div>
-            <div><Status ready={!!recipe}>{recipe?"Receta configurada":"Por configurar"}</Status></div>
-            <div className="flex flex-wrap gap-2">{canConfigure&&data?.admin&&<button type="button" className={button} disabled={loading} onClick={()=>setConfig(kind)}><Settings2 size={16}/>Configurar</button>}{kind==="DOUGH"?<Link className={button} href="/masa">Ir a Cocina<ChevronRight size={17}/></Link>:<button type="button" className={primary} disabled={!recipe||loading} onClick={()=>setLot(kind)}><Plus size={16}/>Registrar lote</button>}</div>
+          return <article key={kind} className="flex min-w-0 flex-col gap-3 rounded-xl border border-neutral-200 bg-white p-3 shadow-sm">
+            <div className="flex items-start gap-3"><div className={"rounded-xl p-2.5 "+(kitchen?kind==="DOUGH"?"bg-amber-50 text-amber-800":"bg-red-50 text-red-700":"bg-teal-50 text-teal-800")}><Icon size={24}/></div><div className="min-w-0 flex-1"><h3 className="alento-ui-status uppercase">{PRODUCTION_NAMES[kind]}</h3><p className="mt-1 alento-ui-body text-neutral-600">{descriptions[kind]}</p></div></div>
+            <div className="flex flex-wrap gap-1.5"><Status ready={!!recipe}>{recipe?"Receta configurada":"Por configurar"}</Status>{kind==="DOUGH"&&kitchen&&<Status>Fórmula fija</Status>}</div>
+            {kitchen&&<p className="alento-ui-body text-neutral-600">{kind==="DOUGH"?"Planifica las bolas, elabora la masa y registra las porciones reales.":kind==="ADN"?"Indica el aceite utilizado y pesa el resultado final antes de registrar.":"Confirma el rendimiento real de la salsa preparada."}</p>}
+            <div className="mt-auto flex flex-wrap gap-2">{(canConfigure||kitchen)&&data?.admin&&<button type="button" className={button} disabled={loading} onClick={()=>setConfig(kind)}><Settings2 size={16}/>Configurar</button>}{kind==="DOUGH"?kitchen&&onNewDough?<button type="button" className={primary} onClick={onNewDough}><Plus size={16}/>Nueva preparación</button>:<Link className={button} href="/masa">Ir a Cocina<ChevronRight size={17}/></Link>:<button type="button" className={primary} disabled={!recipe||loading} onClick={()=>setLot(kind)}><Plus size={16}/>Registrar lote</button>}</div>
           </article>;
         })}</div>}
       </section>
+      {kitchen&&renderKitchenContent?.(id=>void openBatch(id),Boolean(data?.recipes.some(r=>r.kind==="DOUGH")))}
       <section className="rounded-xl border border-neutral-200 bg-white p-3 sm:p-4"><h2 className="alento-ui-status uppercase">Últimos lotes de producción</h2><p className="mt-1 alento-ui-label text-neutral-500">Hasta 50 registros recientes</p>
-        {!data?.batches.length?<p className="mt-3 rounded-lg bg-neutral-50 p-4 alento-ui-body text-neutral-600">No hay lotes contabilizados para mostrar.</p>:<div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">{data.batches.map(b=><button key={b.id} type="button" className="flex min-w-0 items-start justify-between gap-3 rounded-xl border border-neutral-200 p-3 text-left hover:bg-neutral-50" onClick={()=>{setReverseReason("");setReverseConfirmed(false);setReverseError("");setDetail(b);}}><div className="min-w-0"><p className="alento-ui-status">{PRODUCTION_NAMES[b.kind]} · #{b.id}</p><p className="mt-1 alento-ui-label text-neutral-500">{date(b.createdAt)} · {b.actorName}</p><p className={"mt-1 alento-ui-label uppercase "+(b.reversedAt?"text-neutral-500":"text-emerald-800")}>{b.reversedAt?"Revertido":"En inventario"}</p></div><div className="text-right"><ChevronRight size={17} className="ml-auto text-neutral-400"/>{data.admin&&<p className="mt-1 alento-ui-control font-semibold">{b.totalCost!=null?money(b.totalCost):"COSTO PENDIENTE"}</p>}</div></button>)}</div>}
+        {!data?.batches.length?<p className="mt-3 rounded-lg bg-neutral-50 p-4 alento-ui-body text-neutral-600">No hay lotes contabilizados para mostrar.</p>:<div className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-3">{data.batches.map(b=><button key={b.id} type="button" className="flex min-w-0 items-start justify-between gap-3 rounded-xl border border-neutral-200 p-3 text-left hover:bg-neutral-50" onClick={()=>void openBatch(b.id)}><div className="min-w-0"><p className="alento-ui-status">{PRODUCTION_NAMES[b.kind]} · #{b.id}</p><p className="mt-1 alento-ui-label text-neutral-500">{date(b.createdAt)} · {b.actorName}</p><p className={"mt-1 alento-ui-label uppercase "+(b.reversedAt?"text-neutral-500":"text-emerald-800")}>{b.reversedAt?"Revertido":"En inventario"}</p></div><div className="text-right"><ChevronRight size={17} className="ml-auto text-neutral-400"/>{data.admin&&<p className="mt-1 alento-ui-control font-semibold">{b.totalCost!=null?money(b.totalCost):"COSTO PENDIENTE"}</p>}</div></button>)}</div>}
       </section>
     </>}
     {config&&data&&<RecipeDialog kind={config} recipe={data.recipes.find(r=>r.kind===config)} items={data.items} onClose={()=>setConfig(null)} onSaved={()=>changed("Receta guardada correctamente.")}/>}
     {lot&&<ProductionLotDialog kind={lot} onClose={()=>setLot(null)} onSaved={id=>changed("Lote #"+id+" ingresado a inventario.")}/>}
+    {detailRequest!==null&&<InventoryDialog title={"LOTE #"+detailRequest} description="Consulta de producción" wide={false} busy={!detailError} error={detailError} onClose={()=>{setDetailRequest(null);setDetailError("");}}><p role="status" className="alento-ui-body text-neutral-600">{detailError?"Cierra esta ventana y vuelve a intentar.":"Consultando lote…"}</p></InventoryDialog>}
     {detail&&<InventoryDialog title={"LOTE #"+detail.id} description={PRODUCTION_NAMES[detail.kind]} wide busy={reversing} error={reverseError} onClose={()=>setDetail(null)}><div className="space-y-3"><p className="alento-ui-body text-neutral-600">{date(detail.createdAt)} · {detail.actorName}</p>{detail.doughPreparationId!=null&&<p className="alento-ui-control">Preparación de masa #{detail.doughPreparationId}</p>}{detail.snapshot&&<div className="grid gap-3 md:grid-cols-2"><section><h3 className="mb-2 alento-ui-status uppercase">Insumos consumidos</h3><RowList rows={detail.snapshot.inputs} costs={Boolean(data?.admin)}/></section><section><h3 className="mb-2 alento-ui-status uppercase">Resultado</h3><RowList rows={detail.snapshot.outputs} costs={Boolean(data?.admin)} output/></section></div>}{data?.admin&&<div className="rounded-xl bg-amber-50 p-3"><p className={label}>Costo del lote</p><p className="alento-ui-title">{detail.totalCost!=null?money(detail.totalCost):"COSTO PENDIENTE"}</p></div>}{detail.reversedAt?<p className="rounded-xl bg-neutral-100 p-3 alento-ui-body">REVERTIDO · {date(detail.reversedAt)} · {detail.reversalReason}</p>:canConfigure&&data?.admin&&<section className="space-y-2 rounded-xl border border-neutral-200 p-3"><h3 className="alento-ui-status uppercase">Corregir registro erróneo</h3><p className="alento-ui-body text-neutral-600">Solo si la transformación no ocurrió físicamente. No aplica a mermas o productos ya utilizados. No se permite si hubo movimientos posteriores.</p><label><span className={label}>Motivo de corrección</span><textarea value={reverseReason} disabled={reversing} maxLength={300} onChange={e=>setReverseReason(e.target.value)} className={control}/></label><label className="flex items-start gap-2 alento-ui-body"><input type="checkbox" checked={reverseConfirmed} disabled={reversing} onChange={e=>setReverseConfirmed(e.target.checked)} className="mt-1"/><span>Confirmo que los insumos no fueron transformados físicamente.</span></label><button type="button" className={button} disabled={reversing||!reverseConfirmed||reverseReason.trim().length<5} onClick={()=>void reverse()}>{reversing?"Revirtiendo…":"Revertir lote"}</button></section>}</div></InventoryDialog>}
     {notice&&<div className="pointer-events-none fixed inset-x-3 top-3 z-[250] sm:left-auto sm:right-4 sm:w-96"><InventoryToast message={notice} success onClose={dismissNotice}/></div>}
   </section>;

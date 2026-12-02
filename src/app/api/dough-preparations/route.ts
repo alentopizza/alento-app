@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireStaffSession } from "@/lib/auth";
+import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
+import { reportOperationalIncident } from "@/lib/observability";
 
 import { RECIPE, calculatePreparation } from "@/lib/doughRecipe";
 
@@ -257,7 +259,32 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-export async function DELETE(){
-  try{await requireStaffSession(["ADMIN","KITCHEN"]);}catch(e){return NextResponse.json({error:"Sin acceso."},{status:e instanceof Error&&e.message==="FORBIDDEN"?403:401});}
-  return NextResponse.json({error:"El historial de preparaciones se conserva. No se permite eliminar registros."},{status:409});
+export async function DELETE(request: NextRequest){
+  try{
+    const staff=await requireStaffSession(["ADMIN","KITCHEN"]);
+    const raw=request.nextUrl.searchParams.get("id")??"";
+    const id=Number(raw);
+    if(!/^\d+$/.test(raw)||!Number.isSafeInteger(id)||id<=0||id>2147483647)return NextResponse.json({error:"Preparación inválida."},{status:400});
+    const body=await request.json().catch(()=>null);
+    if(body?.confirmed!==true)return NextResponse.json({error:"Confirma que deseas eliminar el borrador sin movimientos de inventario."},{status:400});
+    const result=await prisma.$transaction(async tx=>{
+      // Mismo bloqueo que PATCH y el registro de producción. Un lote, incluso
+      // revertido, mantiene su preparación original y su relación restrictiva.
+      await tx.$queryRaw`SELECT id FROM "DoughPreparation" WHERE id=${id} FOR UPDATE`;
+      const item=await tx.doughPreparation.findUnique({where:{id},include:{productionBatch:{select:{id:true}}}});
+      if(!item)return "MISSING" as const;
+      if(item.productionBatch)return "POSTED" as const;
+      await tx.doughPreparation.delete({where:{id}});
+      await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"DOUGH_DRAFT_DELETED",entityType:"DOUGH_PREPARATION",entityId:id,summary:"Borrador de preparación eliminado sin movimientos de inventario.",before:item,source:"api/dough-preparations"});
+      return "DELETED" as const;
+    });
+    if(result==="MISSING")return NextResponse.json({error:"La preparación ya no existe."},{status:404});
+    if(result==="POSTED")return NextResponse.json({error:"La preparación tiene un lote registrado. No se puede eliminar."},{status:409});
+    return NextResponse.json({ok:true});
+  }catch(error){
+    const message=error instanceof Error?error.message:"";
+    if(message==="UNAUTHORIZED"||message==="FORBIDDEN")return NextResponse.json({error:"Sin acceso."},{status:message==="FORBIDDEN"?403:401});
+    await reportOperationalIncident({level:"ERROR",category:"INVENTORY",code:"DOUGH_DRAFT_DELETE_FAILED",message:"No fue posible eliminar el borrador de masa.",source:"api/dough-preparations"});
+    return NextResponse.json({error:"No fue posible eliminar el borrador. Actualiza el historial."},{status:500});
+  }
 }

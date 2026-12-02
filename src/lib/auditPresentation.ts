@@ -2,6 +2,7 @@ const ACTION_LABELS: Record<string, string> = {
   INVENTORY_ITEM_CREATED: "Insumo creado",
   INVENTORY_ITEM_UPDATED: "Insumo actualizado",
   INVENTORY_COST_REGISTERED: "Costo de existencias registrado",
+  DOUGH_DRAFT_DELETED: "Borrador de masa eliminado",
   INVENTORY_PRODUCTION_POSTED: "Lote de producción ingresado a inventario",
   INVENTORY_PRODUCTION_REVERSED: "Lote de producción revertido",
   INVENTORY_PRODUCTION_RECIPE_SAVED: "Receta de preparación configurada",
@@ -47,6 +48,7 @@ const ACTION_LABELS: Record<string, string> = {
 };
 
 const ENTITY_LABELS: Record<string, string> = {
+  DOUGH_PREPARATION: "Preparación de masa",
   INVENTORY_ITEM: "Insumo",
   INVENTORY_MOVEMENT: "Movimiento de inventario",
   INVENTORY_PURCHASE: "Compra de inventario",
@@ -206,6 +208,7 @@ const DETAIL_KEY_LABELS: Record<string, string> = {
 };
 
 const SOURCE_LABELS: Record<string, string> = {
+  "api/dough-preparations": "Preparación de masa",
   "api/inventario": "Inventario",
   "api/orders": "Pedidos · creación POS",
   "api/orders/[id]": "Pedidos · administración",

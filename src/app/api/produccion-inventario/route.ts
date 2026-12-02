@@ -149,15 +149,19 @@ async function reverseBatch(tx:Tx,body:Record<string,unknown>,staff:Staff){
   await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_PRODUCTION_REVERSED",entityType:"INVENTORY_PRODUCTION_BATCH",entityId:id,before:batch,after:updated,source:"api/produccion-inventario"});
   return {id};
 }
-export async function GET(){
+export async function GET(request:NextRequest){
   let staff:Staff;
   try{staff=await requireStaffSession(["ADMIN","KITCHEN"]);}catch(e){return fail("Sin acceso.",e instanceof Error&&e.message==="FORBIDDEN"?403:401);}
   try{
     const admin=staff.roles.includes("ADMIN");
+    const rawId=request.nextUrl.searchParams.get("batchId");
+    let batchId:number|undefined;
+    if(rawId!==null){try{batchId=positiveId(rawId);}catch{return fail("Lote inválido.");}}
     const [recipes,batches]=await Promise.all([
       prisma.inventoryProductionRecipe.findMany({orderBy:{kind:"asc"}}),
-      prisma.inventoryProductionBatch.findMany({take:50,orderBy:{id:"desc"},select:{id:true,kind:true,createdAt:true,actorName:true,totalCost:true,snapshot:true,doughPreparationId:true,reversedAt:true,reversalReason:true}}),
+      prisma.inventoryProductionBatch.findMany({...(batchId!==undefined?{where:{id:batchId}}:{take:50}),orderBy:{id:"desc"},select:{id:true,kind:true,createdAt:true,actorName:true,totalCost:true,snapshot:true,doughPreparationId:true,reversedAt:true,reversalReason:true}}),
     ]);
+    if(batchId!==undefined&&!batches.length)return fail("Lote no encontrado.",404);
     const items=admin?await prisma.inventoryItem.findMany({orderBy:{name:"asc"},select:{id:true,name:true,category:true,unit:true,balance:true,gramsPerLiter:true}}):[];
     return json({admin,recipes,items,batches:admin?batches:batches.map(b=>{const snapshot=b.snapshot as unknown as BatchSnapshot;return {id:b.id,kind:b.kind,createdAt:b.createdAt,actorName:b.actorName,doughPreparationId:b.doughPreparationId,reversedAt:b.reversedAt,reversalReason:b.reversalReason,snapshot:{inputs:snapshot.inputs.map(publicProductionRow),outputs:snapshot.outputs.map(publicProductionRow)}};})});
   }catch{
