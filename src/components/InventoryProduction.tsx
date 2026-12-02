@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChefHat, Droplet, CookingPot, Package, ChevronRight, Plus, Trash2, ClipboardCheck, BookOpen, RefreshCcw, Settings2 } from "lucide-react";
 import Link from "next/link";
+import { InventoryPizzaRecipes } from "@/components/InventoryPizzaRecipes";
 import { InventoryItemPicker } from "@/components/InventoryItemPicker";
 import { compatibleInventoryUnit, inventoryEquivalence } from "@/lib/inventoryPolicy";
 import { doughDisplayQuantity, doughExactQuantity } from "@/lib/doughPresentation";
@@ -192,7 +193,7 @@ export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged
     {!kitchen&&<nav aria-label="Recetas y costos" className="flex flex-wrap gap-2 rounded-xl border border-neutral-200 bg-white p-2">
       {([{id:"PREP",name:"Preparaciones",Icon:ChefHat},{id:"SPECIALTIES",name:"Especialidades",Icon:BookOpen},{id:"DIRECT",name:"Productos directos",Icon:Package}] as const).map(({id,name,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={"inline-flex min-h-10 items-center gap-2 rounded-lg px-3 alento-ui-control font-semibold uppercase "+(tab===id?"bg-[#ffcc00] text-neutral-950":"border border-neutral-200 text-neutral-700 hover:bg-neutral-50")}><Icon size={18}/>{name}</button>)}
     </nav>}
-    {!kitchen&&tab==="DIRECT"?direct:!kitchen&&tab==="SPECIALTIES"?<div className="rounded-xl border border-neutral-200 bg-white p-5"><h2 className="alento-ui-title">RECETAS DE ESPECIALIDADES</h2><p className="mt-2 alento-ui-body text-neutral-600">Primero configura y valida las preparaciones internas. Las recetas de pizzas y su consumo automático corresponden a la siguiente etapa.</p></div>:<>
+    {!kitchen&&tab==="DIRECT"?direct:!kitchen&&tab==="SPECIALTIES"?<InventoryPizzaRecipes onChanged={onChanged}/>:<>
       <section className="rounded-xl border border-neutral-200 bg-white p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-3"><div className="rounded-xl bg-neutral-950 p-2.5 text-[#ffcc00]"><ChefHat size={22}/></div><div><h2 className="alento-ui-title uppercase">{kitchen?"Preparaciones internas":"Preparaciones"}</h2><p className="alento-ui-body text-neutral-600">Recetas base y lotes de producción.</p></div></div><button type="button" className={button} disabled={loading} onClick={()=>void load()}><RefreshCcw size={16}/>Actualizar</button></div>
         {error&&<p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 alento-ui-body text-red-800">{error}</p>}
