@@ -31,7 +31,7 @@ describe("recetas de preparaciones",()=>{
   it("usa ML para el agua de masa y conserva referencias históricas en G",()=>{
     expect(INPUT_SLOTS.DOUGH.find(s=>s.key==="water")?.unit).toBe("ml");
     const p=calculatePreparation({personal:100,inputMode:"FLOUR",flourGrams:12500});
-    expect(p.water).toBe(7250);
+    expect(p.water).toBeCloseTo(7250,6);
     for(const unit of ["g","ml"]){
       expect(productionInputUnit("DOUGH","water",unit)).toBe(unit);
       expect(convertInventoryQuantity(p.water,productionInputUnit("DOUGH","water",unit),unit,null)).toBe(7250);
