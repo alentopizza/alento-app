@@ -29,7 +29,7 @@ export async function GET() {
   let staff: Staff;
   try { staff = await requireStaffSession(["ADMIN","CASHIER"]); } catch(e) { return fail("Sin acceso.",e instanceof Error && e.message==="FORBIDDEN"?403:401); }
   const admin = staff.roles.includes("ADMIN");
-  const [items,purchases,movements,legacyExpenses,pendingPurchases,beverages,recipes] = await Promise.all([
+  const [items,purchases,movements,legacyExpenses,pendingPurchases,beverages,recipes,pizzaRecipes] = await Promise.all([
     prisma.inventoryItem.findMany({orderBy:{name:"asc"},include:{_count:{select:{movements:true,purchases:true,costBases:true}},beverageLink:{select:{productId:true}}}}),
     prisma.inventoryPurchase.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
     prisma.inventoryMovement.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
@@ -37,9 +37,11 @@ export async function GET() {
     prisma.inventoryPurchase.findMany({where:{paidAt:null},orderBy:{id:"asc"},include:{item:{select:{name:true,unit:true}}}}),
     prisma.product.findMany({where:{OR:[{type:"STANDARD",category:{slug:"bebidas"},active:true},{inventoryBeverageLink:{isNot:null}}]},orderBy:{name:"asc"},select:{id:true,name:true,active:true,inventoryBeverageLink:{select:{itemId:true,active:true,activatedAt:true}}}}),
     prisma.inventoryProductionRecipe.findMany({select:{config:true}}),
+    prisma.inventoryPizzaRecipe.findMany({select:{lines:true}}),
   ]);
   const recipeRefs=new Set<number>(),outputRefs=new Set<number>();
   for(const r of recipes){const c=r.config as {inputs?:{itemId:number}[];outputs?:{itemId:number}[]};for(const x of c.inputs??[])recipeRefs.add(x.itemId);for(const x of c.outputs??[]){recipeRefs.add(x.itemId);outputRefs.add(x.itemId);}}
+  for(const r of pizzaRecipes)for(const line of r.lines as {itemId:number}[])recipeRefs.add(line.itemId);
   const editableItems=items.map(({_count,beverageLink,...i})=>({...i,canChangeUnit:inventoryStructureEditable(Number(i.balance),Boolean(_count.movements||_count.purchases||_count.costBases),Boolean(beverageLink||recipeRefs.has(i.id))),canRename:!outputRefs.has(i.id)}));
   const pending = await prisma.inventoryPurchase.aggregate({where:{paidAt:null},_sum:{amount:true}});
   let cashPaymentAvailable = true;
@@ -113,6 +115,7 @@ export async function POST(request: NextRequest) {
       const gramsPerLiter=unit==="unidad"?null:check(()=>inventoryEquivalence(body.gramsPerLiter));
       await prisma.$transaction(async tx=>{
         await tx.$executeRaw`LOCK TABLE "InventoryProductionRecipe" IN SHARE ROW EXCLUSIVE MODE`;
+        await tx.$executeRaw`LOCK TABLE "InventoryPizzaRecipe" IN SHARE ROW EXCLUSIVE MODE`;
         await tx.$executeRaw`LOCK TABLE "InventoryBeverageLink" IN SHARE ROW EXCLUSIVE MODE`;
         await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id=${itemId} FOR UPDATE`;
         const item=await tx.inventoryItem.findUnique({where:{id:itemId},include:{_count:{select:{movements:true,purchases:true,costBases:true}},beverageLink:{select:{productId:true}}}});
@@ -121,7 +124,8 @@ export async function POST(request: NextRequest) {
         const recipes=await tx.inventoryProductionRecipe.findMany({select:{config:true}});
         const configs=recipes.map(r=>r.config as {inputs?:{itemId:number;recipeUnit?:string}[];outputs?:{itemId:number}[]});
         const output=configs.some(c=>c.outputs?.some(r=>r.itemId===itemId));
-        const used=output||configs.some(c=>c.inputs?.some(r=>r.itemId===itemId));
+        const pizzaRecipes=await tx.inventoryPizzaRecipe.findMany({select:{lines:true}});
+        const used=output||configs.some(c=>c.inputs?.some(r=>r.itemId===itemId))||pizzaRecipes.some(r=>(r.lines as {itemId:number}[]).some(l=>l.itemId===itemId));
         if(output&&name!==item.name)throw new InputError("El nombre de una preparación vinculada está protegido.");
         if((unit!==item.unit||category!==item.category)&&!inventoryStructureEditable(Number(item.balance),Boolean(item._count.movements||item._count.purchases||item._count.costBases),Boolean(item.beverageLink||used)))throw new InputError("No se puede cambiar la unidad o categoría de una referencia con historial o vinculaciones. Usa una equivalencia sin alterar sus registros.");
         if(gramsPerLiter===null&&configs.some(c=>c.inputs?.some(r=>r.itemId===itemId&&r.recipeUnit&&r.recipeUnit!==unit)))throw new InputError("La equivalencia está en uso en una receta. No se puede eliminar mientras esté vinculada.");

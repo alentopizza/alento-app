@@ -1135,3 +1135,16 @@ model InventoryProductionBatch {
   movements InventoryMovement[]
   @@index([kind, id])
 }
+
+// Configuración administrativa de recetas comerciales; sin consumo automático.
+model InventoryPizzaRecipe {
+  key String @id
+  kind String
+  sizeId Int
+  targetId Int
+  revision Int @default(1)
+  confirmed Boolean @default(false)
+  lines Json
+  updatedAt DateTime @updatedAt
+  @@index([kind, sizeId, targetId])
+}

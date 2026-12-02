@@ -5,6 +5,7 @@ const ACTION_LABELS: Record<string, string> = {
   DOUGH_DRAFT_DELETED: "Borrador de masa eliminado",
   INVENTORY_PRODUCTION_POSTED: "Lote de producción ingresado a inventario",
   INVENTORY_PRODUCTION_REVERSED: "Lote de producción revertido",
+  INVENTORY_PIZZA_RECIPE_SAVED: "Receta de pizza configurada",
   INVENTORY_PRODUCTION_RECIPE_SAVED: "Receta de preparación configurada",
   INVENTORY_BEVERAGE_ACTIVATED: "Descuento automático de bebida activado",
   INVENTORY_BEVERAGE_PAUSED: "Descuento automático de bebida pausado",
@@ -49,6 +50,7 @@ const ACTION_LABELS: Record<string, string> = {
 
 const ENTITY_LABELS: Record<string, string> = {
   DOUGH_PREPARATION: "Preparación de masa",
+  INVENTORY_PIZZA_RECIPE: "Receta de pizza",
   INVENTORY_ITEM: "Insumo",
   INVENTORY_MOVEMENT: "Movimiento de inventario",
   INVENTORY_PURCHASE: "Compra de inventario",

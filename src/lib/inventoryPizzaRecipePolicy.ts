@@ -1,0 +1,70 @@
+import { stockQuantity } from "./inventoryPolicy";
+
+export const PIZZA_RECIPE_KINDS=["BASE","FLAVOR","MODIFIER","CRUST"] as const;
+export type PizzaRecipeKind=typeof PIZZA_RECIPE_KINDS[number];
+export const CONDITIONS=["ALL","TAKEAWAY","STORE","DELIVERY","PICKUP"] as const;
+export type RecipeCondition=typeof CONDITIONS[number];
+export const CONDITIONS_LABEL:Record<RecipeCondition,string>={ALL:"Todos los pedidos",TAKEAWAY:"Domicilio y para llevar",STORE:"En el local",DELIVERY:"Solo domicilio",PICKUP:"Solo para llevar"};
+export const CHANNELS=["DELIVERY","PICKUP","STORE"] as const;
+export type RecipeChannel=typeof CHANNELS[number];
+export type RecipeLine={itemId:number;quantity:number;unit:string;condition:RecipeCondition;mode:"ADD"|"REPLACE";phase:"PRODUCTION"|"PACKAGING"};
+export type PizzaRecipe={key:string;kind:PizzaRecipeKind;sizeId:number;targetId:number;revision:number;confirmed:boolean;lines:RecipeLine[]};
+export type RecipeReference={id:number;name:string;category:string;unit:string};
+export class PizzaRecipeError extends Error {}
+export function recipeId(value:unknown,zero=false){
+  const n=typeof value==="number"?value:typeof value==="string"&&/^\d+$/.test(value)?Number(value):NaN;
+  if(!Number.isSafeInteger(n)||n<(zero?0:1)||n>2147483647)throw new PizzaRecipeError("Identificador inválido.");
+  return n;
+}
+export function recipeIdentity(body:Record<string,unknown>){
+  const kind=PIZZA_RECIPE_KINDS.find(k=>k===body.kind);
+  if(!kind)throw new PizzaRecipeError("Tipo de receta inválido.");
+  const sizeId=recipeId(body.sizeId),targetId=recipeId(body.targetId,kind==="BASE");
+  if(kind==="BASE"&&targetId!==0)throw new PizzaRecipeError("Base inválida.");
+  return {kind,sizeId,targetId,key:kind+":"+sizeId+":"+targetId};
+}
+export function eligibleRecipeItem(item:RecipeReference){
+  return ["Ingredientes","Suministros","Empaques","Preparaciones","Otros insumos"].includes(item.category)&&["g","ml","unidad"].includes(item.unit);
+}
+export function readPizzaRecipeLines(kind:PizzaRecipeKind,raw:unknown,items:RecipeReference[],base:RecipeLine[],doughIds:number[],expectedDoughId:number|null,confirmed:boolean):RecipeLine[]{
+  if(!Array.isArray(raw)||raw.length>100)throw new PizzaRecipeError("Lista de insumos inválida.");
+  const seen=new Set<number>();
+  const rows=raw.map((value:unknown):RecipeLine=>{
+    if(!value||typeof value!=="object"||Array.isArray(value))throw new PizzaRecipeError("Insumo inválido.");
+    const r=value as Record<string,unknown>,itemId=recipeId(r.itemId);
+    const item=items.find(i=>i.id===itemId);
+    if(!item||!eligibleRecipeItem(item)||item.unit!==r.unit)throw new PizzaRecipeError("Referencia no disponible o unidad modificada.");
+    if(seen.has(itemId))throw new PizzaRecipeError("No repitas el mismo insumo dentro de una receta.");
+    seen.add(itemId);
+    const mode=r.mode==="REPLACE"?"REPLACE":r.mode==="ADD"?"ADD":null;
+    const inherited=base.find(b=>b.itemId===itemId);
+    if(!mode||mode==="REPLACE"&&(kind!=="FLAVOR"||!inherited))throw new PizzaRecipeError("Solo puedes sustituir una referencia de la base en una especialidad.");
+    if(doughIds.includes(itemId)&&(kind!=="BASE"||itemId!==expectedDoughId))throw new PizzaRecipeError("La masa del tamaño se configura exclusivamente en su base.");
+    const condition=CONDITIONS.find(c=>c===r.condition);
+    const phase=r.phase==="PRODUCTION"||r.phase==="PACKAGING"?r.phase:null;
+    if(!condition||!phase)throw new PizzaRecipeError("Define la condición y etapa de consumo.");
+    let quantity:number;
+    try{quantity=stockQuantity(r.quantity,item.unit,mode==="REPLACE");}catch{throw new PizzaRecipeError("Cantidad inválida para "+item.name+".");}
+    if(mode==="REPLACE"&&inherited&&(condition!==inherited.condition||phase!==inherited.phase))throw new PizzaRecipeError("Una sustitución conserva la condición y etapa de la base.");
+    if(kind==="BASE"&&itemId===expectedDoughId&&(quantity!==1||condition!=="ALL"||phase!=="PRODUCTION"||item.unit!=="unidad"))throw new PizzaRecipeError("La base debe usar una masa de su tamaño, en todos los pedidos.");
+    return {itemId,quantity,unit:item.unit,condition,mode,phase};
+  });
+  if(confirmed&&kind==="BASE"&&(!expectedDoughId||!rows.some(r=>r.itemId===expectedDoughId)))throw new PizzaRecipeError("Vincula una masa del tamaño antes de confirmar la base.");
+  return rows;
+}
+export function appliesTo(condition:RecipeCondition,channel:RecipeChannel){
+  return condition==="ALL"||condition===channel||condition==="TAKEAWAY"&&channel!=="STORE";
+}
+// Solo simulación administrativa de una pizza completa, no contabiliza pedidos.
+export function effectiveRecipe(base:RecipeLine[],extra:RecipeLine[],channel:RecipeChannel){
+  const replaced=new Set(extra.filter(r=>r.mode==="REPLACE").map(r=>r.itemId));
+  const all=[...base.filter(r=>!replaced.has(r.itemId)),...extra].filter(r=>r.quantity>0&&appliesTo(r.condition,channel));
+  const merged=new Map<string,RecipeLine>();
+  for(const r of all){
+    const key=r.itemId+":"+r.phase;
+    const previous=merged.get(key);
+    if(previous&&previous.unit!==r.unit)throw new PizzaRecipeError("Unidades incompatibles.");
+    merged.set(key,{...r,quantity:Math.round(((previous?.quantity??0)+r.quantity)*1000)/1000});
+  }
+  return [...merged.values()];
+}
