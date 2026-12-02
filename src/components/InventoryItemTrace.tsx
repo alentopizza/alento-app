@@ -7,7 +7,7 @@ import { TRACE_KINDS, type TraceView } from "@/lib/inventoryTracePolicy";
 type Item={id:number;name:string;category:string;unit:string;balance:string;minimum:string};
 type DetailItem=Item&{beverageLink:{active:boolean;activatedAt:string}|null};
 type Summary={boughtQuantity:string;boughtAmount:string;purchaseCount:number;paidAmount:string;pendingAmount:string;salesOut:string;salesReturned:string;manualOut:string;averageCost:string|null;inventoryValue:string|null;basisId:number|null;lastMovementId:number|null;canSetCost:boolean};
-type Movement={id:number;kind:string;quantity:string;balanceAfter:string;note:string;actorName:string;orderId:number|null;createdAt:string;purchase:{id:number;amount:string;quantity:string;invoice:string|null;supplier:string}|null};
+type Movement={id:number;kind:string;quantity:string;balanceAfter:string;note:string;actorName:string;orderId:number|null;createdAt:string;productionBatchId:number|null;productionCost:string|null;purchase:{id:number;amount:string;quantity:string;invoice:string|null;supplier:string}|null};
 type Purchase={id:number;quantity:string;amount:string;unitCost:string|null;packages:number|null;supplier:string;condition:string;invoice:string|null;expiresAt:string|null;receivedAt:string;paidAt:string|null;paymentMethod:string|null;cashExpenseId:number|null};
 type TraceResult={item:DetailItem;summary:Summary;page:number;take:number;total:number}&({view:"MOVEMENTS";rows:Movement[]}|{view:"PURCHASES";rows:Purchase[]});
 type ResponseState={key:string;data?:TraceResult;error?:string};
@@ -30,6 +30,8 @@ const movementInfo:Record<string,{label:string;tone:string}>={
   COUNT:{label:"Conteo físico",tone:"bg-amber-50 text-amber-900"},
   SALE:{label:"Venta automática",tone:"bg-amber-50 text-amber-900"},
   SALE_RETURN:{label:"Reintegro",tone:"bg-sky-50 text-sky-800"},
+  PRODUCTION_IN:{label:"Ingreso por producción",tone:"bg-emerald-50 text-emerald-800"},
+  PRODUCTION_OUT:{label:"Consumo en producción",tone:"bg-orange-50 text-orange-900"},
 };
 const views=[{id:"MOVEMENTS",label:"Movimientos",Icon:ClipboardList},{id:"PURCHASES",label:"Compras",Icon:ShoppingCart}] as const;
 function bogotaDay(){
@@ -47,14 +49,14 @@ function Table({titles,children}:{titles:string[];children:ReactNode}){
   return <><p className="mb-2 alento-ui-label text-neutral-500 lg:hidden">Desliza horizontalmente para ver todos los datos.</p><div className="overflow-x-auto rounded-xl border border-neutral-200"><table className="w-full min-w-[820px] border-collapse"><thead className="bg-neutral-100"><tr>{titles.map(t=><th key={t} scope="col" className={header}>{t}</th>)}</tr></thead><tbody>{children}</tbody></table></div></>;
 }
 function MovementRows({rows,u}:{rows:Movement[];u:string}){
-  return <Table titles={["Fecha / responsable","Movimiento","Referencia / motivo","Cantidad","Valor compra","Saldo posterior"]}>{rows.map(m=>{
+  return <Table titles={["Fecha / responsable","Movimiento","Referencia / motivo","Cantidad","Costo / compra","Saldo posterior"]}>{rows.map(m=>{
     const meta=movementInfo[m.kind]??{label:"Movimiento",tone:"bg-neutral-100 text-neutral-700"};
     return <tr key={m.id} className="hover:bg-neutral-50">
       <td className={cell}><p>{date(m.createdAt)}</p><p className="mt-1 alento-ui-label text-neutral-500">{m.actorName}</p></td>
       <td className={cell}><Tag tone={meta.tone}>{m.kind==="COUNT"&&m.note==="Conteo inicial para activar descuento automático"?"Conteo de activación":meta.label}</Tag></td>
       <td className={cell}><div className="max-w-sm break-words"><p>{m.kind==="COUNT"&&m.note==="Conteo inicial para activar descuento automático"?"Registro de existencias para activar descuento automático":m.note||"Sin observación"}</p>{m.orderId!=null&&<p className="mt-1 alento-ui-label text-neutral-500">Pedido interno #{m.orderId}</p>}{m.purchase&&<p className="mt-1 alento-ui-label text-neutral-500">Compra #{m.purchase.id}{m.purchase.invoice?" · Factura "+m.purchase.invoice:""}{m.purchase.supplier?" · "+m.purchase.supplier:""}</p>}</div></td>
       <td className={cell}><span className={"alento-ui-status tabular-nums "+(Number(m.quantity)<0?"text-red-700":Number(m.quantity)>0?"text-emerald-700":"text-neutral-700")}>{signed(m.quantity,u)}</span></td>
-      <td className={cell}>{m.purchase?money(m.purchase.amount):"—"}</td>
+      <td className={cell}>{m.purchase?money(m.purchase.amount):m.productionBatchId!=null?m.productionCost!=null?money(m.productionCost):"COSTO PENDIENTE":"—"}</td>
       <td className={cell}><span className={"inline-block rounded-lg bg-neutral-100 px-2 py-1 alento-ui-status tabular-nums "+(Number(m.balanceAfter)<0?"text-red-700":"text-neutral-900")}>{quantity(m.balanceAfter,u)}</span></td>
     </tr>;
   })}</Table>;

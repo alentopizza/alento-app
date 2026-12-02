@@ -1,6 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { SIZES, RECIPE as DOUGH_RECIPE, FACTOR as DOUGH_FACTOR } from "@/lib/doughRecipe";
+import { ProductionWorkspace, ProductionLotDialog } from "@/components/InventoryProduction";
+import { InventoryToast } from "@/components/InventoryOverlays";
 
 type PizzaKey = "personal" | "mediana" | "grande" | "extra";
 
@@ -17,6 +20,7 @@ type DoughIngredients = {
 
 type DoughPreparation = {
   id: number;
+  productionBatchId:number|null;
   createdAt: string;
   createdByName: string;
   counts: DoughCounts;
@@ -38,10 +42,10 @@ const PIZZA_SIZES: Array<{
   diameter: number;
   weight: number;
 }> = [
-  { key: "personal", label: "Personal", diameter: 20, weight: 190 },
-  { key: "mediana", label: "Mediana", diameter: 27, weight: 345 },
-  { key: "grande", label: "Grande", diameter: 36, weight: 610 },
-  { key: "extra", label: "Extra grande", diameter: 41, weight: 790 },
+  { key: "personal", label: "Personal", diameter: 20, weight: SIZES.personal },
+  { key: "mediana", label: "Mediana", diameter: 27, weight: SIZES.mediana },
+  { key: "grande", label: "Grande", diameter: 36, weight: SIZES.grande },
+  { key: "extra", label: "Extra grande", diameter: 41, weight: SIZES.extra },
 ];
 
 const EMPTY_COUNTS: DoughCounts = {
@@ -50,22 +54,6 @@ const EMPTY_COUNTS: DoughCounts = {
   grande: 0,
   extra: 0,
 };
-
-const DOUGH_RECIPE = {
-  hydration: 0.58,
-  adn: 0.05,
-  sugar: 0.02,
-  salt: 0.01,
-  yeast: 0.005,
-};
-
-const DOUGH_FACTOR =
-  1 +
-  DOUGH_RECIPE.hydration +
-  DOUGH_RECIPE.adn +
-  DOUGH_RECIPE.sugar +
-  DOUGH_RECIPE.salt +
-  DOUGH_RECIPE.yeast;
 
 function formatGrams(value: number) {
   const rounded = Math.round(value * 10) / 10;
@@ -146,7 +134,9 @@ export default function PreparationPage() {
   const [editingPreparation, setEditingPreparation] =
     useState<DoughPreparation | null>(null);
   const [saving, setSaving] = useState(false);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [posting,setPosting]=useState<DoughPreparation|null>(null);
+  const [notice,setNotice]=useState("");
+  const dismissNotice=useCallback(()=>setNotice(""),[]);
   const [error, setError] = useState("");
 
   const totalBalls = useMemo(
@@ -292,40 +282,6 @@ export default function PreparationPage() {
     }
   }
 
-  async function deletePreparation(preparation: DoughPreparation) {
-    const confirmed = window.confirm(
-      `¿Eliminar la preparación #${String(preparation.id).padStart(4, "0")}? Esta acción no se puede deshacer.`,
-    );
-    if (!confirmed) return;
-
-    setDeletingId(preparation.id);
-    setError("");
-
-    try {
-      const response = await fetch(
-        `/api/dough-preparations?id=${preparation.id}`,
-        { method: "DELETE" },
-      );
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "No fue posible eliminar la preparación.");
-      }
-
-      setPreparations((current) =>
-        current.filter((item) => item.id !== preparation.id),
-      );
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "No fue posible eliminar la preparación.",
-      );
-    } finally {
-      setDeletingId(null);
-    }
-  }
-
   return (
     <main className="p-5 lg:p-8">
       <div className="mx-auto max-w-[1380px] space-y-5">
@@ -349,6 +305,7 @@ export default function PreparationPage() {
             Nueva preparación
           </button>
         </header>
+        <ProductionWorkspace kitchen canConfigure={false} onChanged={()=>{}}/>
 
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {PIZZA_SIZES.map((size) => (
@@ -441,22 +398,10 @@ export default function PreparationPage() {
                           <span className="rounded-full border border-red-300/20 bg-red-500/15 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.08em] text-red-100">
                             {preparation.totalBalls} bolas
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => openEditPreparation(preparation)}
-                            disabled={deletingId === preparation.id}
-                            className="rounded-full border border-emerald-300/20 bg-emerald-400/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.06em] text-emerald-100 transition hover:border-emerald-300/30 hover:bg-emerald-400/20 disabled:opacity-50"
-                          >
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void deletePreparation(preparation)}
-                            disabled={deletingId === preparation.id}
-                            className="rounded-full border border-white/15 bg-white/[0.07] px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.06em] text-white/70 transition hover:border-red-300/30 hover:bg-red-500/20 hover:text-red-100 disabled:cursor-wait disabled:opacity-50"
-                          >
-                            {deletingId === preparation.id ? "Eliminando..." : "Eliminar"}
-                          </button>
+                          {preparation.productionBatchId?<span className="rounded-lg bg-emerald-500/20 px-3 py-2 alento-ui-control text-emerald-100">EN INVENTARIO · LOTE #{preparation.productionBatchId}</span>:<>
+                            <button type="button" onClick={()=>openEditPreparation(preparation)} className="rounded-xl border border-white/20 px-3 py-2 alento-ui-control text-white">EDITAR</button>
+                            <button type="button" onClick={()=>setPosting(preparation)} className="rounded-xl bg-[#ffcc00] px-3 py-2 alento-ui-control font-bold text-neutral-950">INGRESAR A INVENTARIO</button>
+                          </>}
                         </div>
                       </div>
 
@@ -739,6 +684,8 @@ export default function PreparationPage() {
           </form>
         </div>
       )}
+      {posting&&<ProductionLotDialog kind="DOUGH" dough={{id:posting.id,counts:posting.counts,ingredients:posting.ingredients}} onClose={()=>setPosting(null)} onSaved={id=>{setPosting(null);setNotice("Lote #"+id+" ingresado a inventario.");void loadPreparations();}}/>}
+      {notice&&<div className="pointer-events-none fixed inset-x-3 top-3 z-[250] sm:left-auto sm:right-4 sm:w-96"><InventoryToast message={notice} success onClose={dismissNotice}/></div>}
     </main>
   );
 }

@@ -99,7 +99,7 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
           {admin&&<button type="button" disabled={busy} className={chosen(kind==="COUNT")} aria-pressed={kind==="COUNT"} onClick={()=>changeKind("COUNT")}>Conteo físico</button>}
           <button type="button" disabled={busy} className={chosen(kind==="OUT")} aria-pressed={kind==="OUT"} onClick={()=>changeKind("OUT")}>Salida manual</button>
         </div>}
-        <label className="block"><span className={label}>Producto o insumo</span><select required className={field} disabled={busy} value={itemId} onChange={e=>onItemChange(e.target.value)}><option value="">Selecciona una referencia</option>{items.map(i=><option key={i.id} value={i.id}>{i.name} · {i.unit}</option>)}</select></label>
+        <label className="block"><span className={label}>Producto o insumo</span><select required className={field} disabled={busy} value={itemId} onChange={e=>onItemChange(e.target.value)}><option value="">Selecciona una referencia</option>{items.filter(i=>!purchase||i.category!=="Preparaciones").map(i=><option key={i.id} value={i.id}>{i.name} · {i.unit}</option>)}</select></label>
         {item&&<p className="alento-ui-body text-neutral-500">Existencia registrada: <strong className="text-neutral-950">{qty(Number(item.balance))} {unitLabel}</strong></p>}
         <div className={"grid gap-4 "+(purchase?"sm:grid-cols-2":"")}>
           <div className="min-w-0">

@@ -139,6 +139,7 @@ export async function POST(request: NextRequest) {
       }
       const item=await tx.inventoryItem.findUnique({where:{id:itemId}});
       if(!item) throw new InputError("Insumo no encontrado.");
+      if(action==="PURCHASE"&&item.category==="Preparaciones")throw new InputError("Las preparaciones ingresan mediante lotes de producción, no compras.");
       const quantity=check(()=>stockQuantity(body.quantity,item.unit,action==="COUNT"));
       const {delta,after}=check(()=>stockDelta(action,Number(item.balance),quantity));
       const note=clean(body.note,500);
