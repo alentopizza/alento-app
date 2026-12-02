@@ -50,7 +50,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{id:strin
         return {item,summary,view,page,take,total:buys._count._all,rows:rows.map(p=>({...p,unitCost:p.quantity.gt(0)?p.amount.dividedBy(p.quantity).toDecimalPlaces(12).toString():null}))};
       }
       const where={...movementWhere,...(kind?{kind}:{})};
-      const rows=await tx.inventoryMovement.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],skip,take,select:{id:true,kind:true,quantity:true,balanceAfter:true,note:true,actorName:true,orderId:true,createdAt:true,purchase:{select:{id:true,amount:true,quantity:true,invoice:true,supplier:true}}}});
+      const rows=await tx.inventoryMovement.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],skip,take,select:{id:true,kind:true,quantity:true,balanceAfter:true,note:true,actorName:true,orderId:true,createdAt:true,productionBatchId:true,productionCost:true,purchase:{select:{id:true,amount:true,quantity:true,invoice:true,supplier:true}}}});
       const total=groups.filter(g=>!kind||g.kind===kind).reduce((sum,g)=>sum+g._count._all,0);
       return {item,summary,view,page,take,total,rows};
     },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});

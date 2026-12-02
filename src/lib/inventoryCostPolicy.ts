@@ -1,6 +1,6 @@
 // Cantidades en milésimas y cálculo de costo con doce decimales de COP; base inicial de ocho decimales.
 export type CostBasis = {balance:string;unitCost:string};
-export type CostMovement = {kind:string;quantity:string;balanceAfter:string;orderId:number|null;purchaseAmount:string|null};
+export type CostMovement = {kind:string;quantity:string;balanceAfter:string;orderId:number|null;purchaseAmount:string|null;productionAmount?:string|null};
 const Q=BigInt(1000), C=BigInt(100000000), INTERNAL=BigInt(10000);
 function scaled(value:string,places:number):bigint {
   const match=/^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
@@ -44,8 +44,9 @@ export function calculateInventoryCost(basis:CostBasis|null,movements:Iterable<C
       if(!lots.length)sales.delete(m.orderId);
     }
     if(after<=BigInt(0)){avg=null;}
-    else if(m.kind==="PURCHASE"&&delta>BigInt(0)&&m.purchaseAmount!==null){
-      const amount=scaled(m.purchaseAmount,2)*BigInt(1000000)*INTERNAL;
+    else if((m.kind==="PURCHASE"||m.kind==="PRODUCTION_IN")&&delta>BigInt(0)){
+      const value=m.kind==="PURCHASE"?m.purchaseAmount:m.productionAmount;
+      const amount=value==null?BigInt(0):scaled(value,2)*BigInt(1000000)*INTERNAL;
       if(amount<=BigInt(0))avg=null;
       else if(before<=BigInt(0))avg=div(amount*Q,delta);
       else if(avg!==null)avg=div(before*avg+amount*Q,after);
@@ -53,7 +54,7 @@ export function calculateInventoryCost(basis:CostBasis|null,movements:Iterable<C
       if(returnedCost===null)avg=null;
       else if(before<=BigInt(0))avg=returnedCost;
       else if(avg!==null)avg=div(before*avg+delta*returnedCost,after);
-    }else if(delta>BigInt(0)||!["COUNT","OUT","SALE"].includes(m.kind)){
+    }else if(delta>BigInt(0)||!["COUNT","OUT","SALE","PRODUCTION_OUT"].includes(m.kind)){
       // Un aumento de conteo no demuestra costo; requiere nueva valoración administrativa.
       avg=null;
     }

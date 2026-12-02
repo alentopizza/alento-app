@@ -1,4 +1,4 @@
-export const INVENTORY_CATEGORIES = ["Bebidas", "Ingredientes", "Empaques", "Aseo", "Suministros", "Otros insumos"] as const;
+export const INVENTORY_CATEGORIES = ["Bebidas", "Ingredientes", "Empaques", "Aseo", "Suministros", "Preparaciones", "Otros insumos"] as const;
 export const INVENTORY_UNITS = ["unidad", "g", "ml"] as const;
 export const INVENTORY_PAYMENT_METHODS = ["Efectivo", "Nequi", "DaviPlata", "Tarjeta", "Transferencia", "Otro"] as const;
 export function stockKey(value: string) {

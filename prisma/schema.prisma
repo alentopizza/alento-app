@@ -920,6 +920,7 @@ model DoughPreparation {
   yeastGrams       Decimal  @db.Decimal(14, 3)
   createdAt        DateTime @default(now())
   createdBy        User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  productionBatch InventoryProductionBatch?
 
   @@index([createdAt])
   @@index([createdById])
@@ -1061,6 +1062,10 @@ model InventoryMovement {
   orderId Int?
   createdAt DateTime @default(now())
   purchase InventoryPurchase?
+  productionBatchId Int?
+  productionBatch InventoryProductionBatch? @relation(fields: [productionBatchId], references: [id], onDelete: Restrict)
+  productionCost Decimal? @db.Decimal(24, 2)
+  @@index([productionBatchId])
   @@index([itemId, createdAt])
   @@index([orderId])
 }
@@ -1099,4 +1104,28 @@ model InventoryOrderTracking {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   mapping Json
   applied Json
+}
+
+model InventoryProductionRecipe {
+  kind String @id
+  revision Int @default(1)
+  config Json
+  updatedAt DateTime @updatedAt
+}
+
+model InventoryProductionBatch {
+  id Int @id @default(autoincrement())
+  requestKey String @unique
+  requestHash String
+  kind String
+  recipeRevision Int
+  doughPreparationId Int? @unique
+  doughPreparation DoughPreparation? @relation(fields: [doughPreparationId], references: [id], onDelete: Restrict)
+  snapshot Json
+  totalCost Decimal? @db.Decimal(24, 2)
+  actorId Int
+  actorName String
+  createdAt DateTime @default(now())
+  movements InventoryMovement[]
+  @@index([kind, id])
 }
