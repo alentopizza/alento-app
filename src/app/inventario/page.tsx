@@ -52,7 +52,7 @@ function InventoryCategoryBadge({category}:{category:string}){
   return <span className={"inline-flex max-w-full rounded-md border px-2 py-0.5 alento-ui-label uppercase tracking-wide "+categoryStyle(category)}>{category}</span>;
 }
 
-function InventoryStockCard({item,busy,onIncome,onOutcome,onTrace}:{item:Item;busy:boolean;onIncome:()=>void;onOutcome:()=>void;onTrace:()=>void}){
+function InventoryStockCard({item,busy,canProduce,onIncome,onOutcome,onTrace}:{item:Item;busy:boolean;canProduce:boolean;onIncome:()=>void;onOutcome:()=>void;onTrace:()=>void}){
   const balance=Number(item.balance);
   const low=balance<=Number(item.minimum);
   const critical=balance<=0;
@@ -82,7 +82,7 @@ function InventoryStockCard({item,busy,onIncome,onOutcome,onTrace}:{item:Item;bu
       </div>
     </div>
     <div className="relative z-20 mt-2 grid grid-cols-2 gap-1.5 border-t border-neutral-100 pt-2">
-      <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-[var(--brand-red)] px-1.5 py-1 alento-ui-control font-bold uppercase tracking-wide text-white hover:brightness-95 disabled:opacity-50" disabled={busy} onClick={onIncome}><ArrowDownToLine size={15} className="shrink-0" aria-hidden="true"/>{item.category==="Preparaciones"?"PRODUCCIÓN":"INGRESO"}</button>
+      <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-[var(--brand-red)] px-1.5 py-1 alento-ui-control font-bold uppercase tracking-wide text-white hover:brightness-95 disabled:opacity-50" disabled={busy||item.category==="Preparaciones"&&!canProduce} title={item.category==="Preparaciones"&&!canProduce?"La producción se registra en Cocina o Administración":undefined} onClick={onIncome}><ArrowDownToLine size={15} className="shrink-0" aria-hidden="true"/>{item.category==="Preparaciones"?"PRODUCCIÓN":"INGRESO"}</button>
       <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-neutral-300 px-1.5 py-1 text-center alento-ui-control font-bold uppercase tracking-wide text-neutral-900 hover:bg-neutral-50 disabled:opacity-50" disabled={busy} onClick={onOutcome}><ArrowUpFromLine size={15} className="shrink-0" aria-hidden="true"/>SALIDA</button>
     </div>
   </article>;
@@ -273,7 +273,7 @@ export default function InventoryPage(){
         </div>
         <div className="@container mt-3">
         <div className="grid grid-cols-1 gap-2.5 @min-[540px]:grid-cols-2 @min-[810px]:grid-cols-3 @min-[1120px]:grid-cols-4">
-          {filtered.map(i=><InventoryStockCard key={i.id} item={i} busy={busy||loading} onIncome={()=>i.category==="Preparaciones"?changeTab("LINKS"):openModal("PURCHASE",i)} onOutcome={()=>openModal("COUNT",i,"OUT")} onTrace={()=>{setNotice("");setTraceItem(i);}}/>)}
+          {filtered.map(i=><InventoryStockCard key={i.id} item={i} busy={busy||loading} canProduce={data.admin} onIncome={()=>i.category==="Preparaciones"?changeTab("LINKS"):openModal("PURCHASE",i)} onOutcome={()=>openModal("COUNT",i,"OUT")} onTrace={()=>{setNotice("");setTraceItem(i);}}/>)}
           {!loading&&filtered.length===0&&<div className="col-span-full rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-8 text-center"><Boxes className="mx-auto mb-3 text-neutral-400" size={30}/><p className="alento-ui-title">No hay referencias para mostrar</p><p className="mt-1 alento-ui-body text-neutral-500">Crea un insumo o vincula una bebida del menú y registra su conteo inicial.</p><button type="button" onClick={()=>changeTab("LINKS")} className={secondary+" mt-3"}>Ver bebidas del menú</button></div>}
         </div></div>
       </section>

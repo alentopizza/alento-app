@@ -117,8 +117,8 @@ export function InventoryItemTrace({item,categoryBadge,onCostSaved}:{item:Item;c
   return <section className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-center gap-2">
       {categoryBadge}
-      {data?.item.beverageLink&&<Tag tone={data.item.beverageLink.active?"bg-emerald-50 text-emerald-800":"bg-amber-50 text-amber-900"}>{data.item.beverageLink.active?<CircleCheck size={14} className="mr-1" aria-hidden="true"/>:null}Descuento automático {data.item.beverageLink.active?"activo":"pausado"}</Tag>}
-      {data&&!data.item.beverageLink&&<Tag>Control manual</Tag>}
+      {data?.item.beverageLink&&<Tag tone={data.item.beverageLink.active?"bg-emerald-50 text-emerald-800":"bg-amber-50 text-amber-900"}>{data.item.beverageLink.active?<CircleCheck size={14} className="mr-1" aria-hidden="true"/>:null}{data.item.beverageLink.active?"Vinculada al menú":"Vinculación pendiente"}</Tag>}
+      {data&&!data.item.beverageLink&&<Tag>{actual.category==="Preparaciones"?"Elaboración interna":"Control manual"}</Tag>}
       <span className="ml-auto alento-ui-label text-neutral-500">Existencia y costo actuales · Compras y salidas según rango</span>
     </div>
     <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">

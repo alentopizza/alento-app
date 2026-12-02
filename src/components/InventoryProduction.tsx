@@ -18,6 +18,7 @@ const primary="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl
 const label="mb-1 block alento-ui-label uppercase tracking-wide text-neutral-600";
 const qty=(v:string|number)=>Number(v).toLocaleString("es-CO",{maximumFractionDigits:3});
 const money=(v:string|number)=>Number(v).toLocaleString("es-CO",{style:"currency",currency:"COP",minimumFractionDigits:0,maximumFractionDigits:2});
+const unitMoney=(v:number)=>v.toLocaleString("es-CO",{style:"currency",currency:"COP",minimumFractionDigits:0,maximumFractionDigits:v>=1?2:8});
 const units=(u:string,n:string|number)=>u==="unidad"?Math.abs(Number(n))===1?"UNIDAD":"UNIDADES":u.toUpperCase();
 const quantity=(v:string|number,u:string)=>qty(v)+" "+units(u,v);
 const date=(v:string)=>new Date(v).toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"short",timeStyle:"short"});
@@ -126,7 +127,7 @@ export function ProductionLotDialog({kind,dough,onClose,onSaved}:{kind:Productio
         </section>
         <section className="min-w-0 space-y-2"><h3 className="flex items-center gap-2 alento-ui-status uppercase"><ClipboardCheck size={19}/>Resultado de producción</h3>
           {preview?<RowList rows={preview.outputs} costs={costs} output/>:<div className="rounded-xl border border-neutral-200 bg-neutral-50 p-3 alento-ui-body">{kind==="DOUGH"?"Se ingresarán las porciones aprovechables de cada tamaño.":PRODUCTION_NAMES[kind]+" · "+(yieldGrams?qty(yieldGrams)+" G":"Rendimiento por confirmar")}</div>}
-          {preview&&costs&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><p className={label}>Costo del lote</p><p className="alento-ui-title text-amber-950">{preview.totalCost!=null?money(preview.totalCost):"COSTO PENDIENTE"}</p>{preview.outputs.length===1&&preview.totalCost!=null&&<p className="mt-1 alento-ui-control text-neutral-700">Costo estimado por {preview.outputs[0].unit.toUpperCase()}: {money(Number(preview.totalCost)/Number(preview.outputs[0].quantity))}</p>}</div>}
+          {preview&&costs&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><p className={label}>Costo del lote</p><p className="alento-ui-title text-amber-950">{preview.totalCost!=null?money(preview.totalCost):"COSTO PENDIENTE"}</p>{preview.outputs.length===1&&preview.totalCost!=null&&<p className="mt-1 alento-ui-control text-neutral-700">Costo estimado por {preview.outputs[0].unit.toUpperCase()}: {unitMoney(Number(preview.totalCost)/Number(preview.outputs[0].quantity))}</p>}</div>}
         </section>
       </div>
       {!preview&&<div className="flex justify-end"><button type="submit" className={primary} disabled={locked}>{busy?"Consultando…":"Revisar lote"}</button></div>}

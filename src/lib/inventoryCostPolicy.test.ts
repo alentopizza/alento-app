@@ -25,6 +25,15 @@ describe("valoración de existencias",()=>{
     expect(c(basis,[m("OUT","-7","0")],"0").inventoryValue).toBe("0.00");
     expect(c({balance:"2000",unitCost:"2.5"},[m("OUT","-250","1750")],"1750").inventoryValue).toBe("4375.00");
   });
+  it("transfiere costos de producción y restaura la valoración previa al revertir",()=>{
+    expect(c({balance:"12500",unitCost:"2.96"},[{...m("PRODUCTION_OUT","-5000","7500"),productionAmount:"14800"}],"7500").inventoryValue).toBe("22200.00");
+    expect(c(null,[{...m("PRODUCTION_IN","6000","6000"),productionAmount:"36000"}],"6000").averageCost).toBe("6.000000000000");
+    expect(c({balance:"1000",unitCost:"5"},[{...m("PRODUCTION_IN","1000","2000"),productionAmount:"7000"}],"2000").inventoryValue).toBe("12000.00");
+    expect(c({balance:"1000",unitCost:"5"},[{...m("PRODUCTION_IN","1000","2000"),productionAmount:"7000"},{...m("PRODUCTION_REVERSAL","-1000","1000"),productionRestoreCost:"5.000000000000"}],"1000").inventoryValue).toBe("5000.00");
+    expect(c({balance:"12500",unitCost:"2.96"},[{...m("PRODUCTION_OUT","-12500","0"),productionAmount:"37000"},{...m("PRODUCTION_REVERSAL","12500","12500"),productionRestoreCost:"2.960000000000"}],"12500").inventoryValue).toBe("37000.00");
+    expect(c({balance:"1000",unitCost:"5"},[{...m("PRODUCTION_IN","1000","2000"),productionAmount:null}],"2000").inventoryValue).toBeNull();
+    expect(c(null,[{...m("PRODUCTION_IN","1000","1000"),productionAmount:null}],"1000").inventoryValue).toBeNull();
+  });
   it("valida costo positivo y precisión",()=>{
     expect(p("0.00000001")).toBe("0.00000001");
     for(const value of ["0","-1","1e4","0.000000001","10000000000",""])expect(()=>p(value)).toThrow();

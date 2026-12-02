@@ -24,5 +24,6 @@ describe("filtros de ficha de trazabilidad",()=>{
       expect(()=>traceFilters(new URLSearchParams(query))).toThrow();
     }
     expect(traceFilters(new URLSearchParams("kind=SALE_RETURN")).kind).toBe("SALE_RETURN");
+    for(const kind of ["PRODUCTION_IN","PRODUCTION_OUT","PRODUCTION_REVERSAL"])expect(traceFilters(new URLSearchParams("kind="+kind)).kind).toBe(kind);
   });
 });

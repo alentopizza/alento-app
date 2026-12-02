@@ -420,3 +420,6 @@ Consentimiento comercial separado de avisos operativos; autorización desde segu
 
 ## Migración de valoración de inventario — 2026-12-01
 `20261202010000_inventory_cost_basis` crea una tabla aditiva de bases de costo, sin backfill ni modificaciones de existencias, compras, pagos o pedidos. Realizar backup verificado, confirmar Quality CI y desplegar manualmente alento-app; `npm run start` ejecuta `prisma migrate deploy`. No ejecutar db push ni asignar costos en masa. Validar /api/health y ficha de Inventario. Sin variables nuevas.
+
+## Migración de producción de inventario
+`20261202020000_inventory_production` agrega tablas de recetas/lotes, relación y campos de costo de movimientos, y modo de planificación de masa (default COUNTS). No importa ni modifica cantidades históricas. Debe seguir a `20261202010000_inventory_cost_basis`. Backup verificado, Quality CI y `prisma migrate deploy` en arranque de alento-app; validar /api/health y producción en entorno de prueba antes de operar. Sin variables nuevas.

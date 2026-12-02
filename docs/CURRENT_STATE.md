@@ -1131,3 +1131,6 @@ Consulta de solo lectura desde cada tarjeta, con historial paginado, compras, re
 
 ### Inventario — valoración de mercancía
 Ficha de Movimientos y Compras sin importes de venta. Costo promedio y valor actual desde movimientos y bases iniciales auditadas. Si falta evidencia de costo se muestra pendiente. Migración aditiva; sin cambios en Caja o descuento de pedidos. Validación de integración pendiente.
+
+### Preparaciones internas de inventario
+Recetas ADN/salsa/masa, producción transaccional, costos transferidos, integración de Cocina, reversión restringida e historial protegido. Especialidades y descuento automático de ingredientes por pedido aún no activos. Requiere migración aditiva y validación. Ver docs/INVENTORY.md.

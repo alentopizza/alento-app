@@ -32,7 +32,7 @@ Los módulos descritos a continuación se consideran **extensiones exclusivas de
 Superficies actuales:
 
 - `/masa`;
-- `GET/POST/DELETE /api/dough-preparations`;
+- `GET/POST/PATCH /api/dough-preparations`; DELETE bloqueado para conservar historial;
 - modelo `DoughPreparation`;
 - gramajes de bolas;
 - porcentajes de hidratación y demás ingredientes;
@@ -151,3 +151,6 @@ Se trasladaron app, DB y notifier; Chatwoot, Meta/WhatsApp y Make conservaron su
 ## Centro de marketing WhatsApp — primera entrega
 
 Navegación Marketing y comunicaciones con Push, Campañas WhatsApp y Automatizaciones. `customerCommercialSegment.ts` comparte la señal de Clientes y el resumen server-side de audiencias; se mantiene la regla histórica, incluidos pedidos no cancelados. Clientes lista hasta 1000 registros; el resumen comercial consulta todos, por lo que puede diferir por alcance. Teléfono presente no implica válido ni autorizado. Borradores persistentes y auditados con `WhatsAppMarketingTemplate` (migración aditiva `20261130020000_whatsapp_marketing_drafts`), categoría Marketing implícita, variable de nombre, encabezado planeado, pie y URL fija. No se envían mensajes; Meta sigue siendo fuente de aprobación. Pendientes: consentimiento WhatsApp independiente y revocación, catálogo aprobado sincronizado, imágenes y envío de prueba, cola comercial, límites, métricas e historial real. No altera Notifier ni automatizaciones vigentes. Backup previo y CI antes de desplegar.
+
+### Preparaciones Alentó
+La fórmula y tamaños existentes se centralizan en src/lib/doughRecipe.ts; ADN oficial y preparación de masa se integran mediante InventoryProductionBatch y /api/produccion-inventario. Conservar su carácter exclusivo; excluir las fórmulas de cualquier distribución genérica. Registros contabilizados no editables ni eliminables; reversión restringida a ADMIN. Ver docs/INVENTORY.md.

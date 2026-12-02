@@ -44,7 +44,7 @@ Home 1 es la experiencia pública oficial. Ver `docs/HOME_VARIANTS.md`.
 | `/interno/menu` | ADMIN | Administración del catálogo | `docs/MENU.md` |
 | `/cupones` | ADMIN | Cupones, estadísticas y visibilidad por canal POS/Carrito | `docs/COUPONS.md` |
 | `/caja` | ADMIN / CASHIER | Caja, ingresos, salidas, préstamos, nómina; reapertura de caja del día solo ADMIN | `docs/PAYMENTS_AND_CASH.md` |
-| `/inventario` | ADMIN / CASHIER | Referencias, compras rápidas vinculadas a Caja, conteos y salidas guiados, piloto de descuento automático de bebidas y ficha individual paginada y valoración de existencias; registro de costo inicial solo ADMIN (GET/POST /api/inventario/[id]/trace) | `docs/INVENTORY.md` |
+| `/inventario` | ADMIN / CASHIER | Referencias, compras rápidas vinculadas a Caja, conteos y salidas guiados, piloto de descuento automático de bebidas y ficha individual paginada y valoración de existencias; registro de costo inicial solo ADMIN (GET/POST /api/inventario/[id]/trace); Recetas y costos, preparaciones internas y lotes (GET/POST /api/produccion-inventario) | `docs/INVENTORY.md` |
 | `/turnos` | ADMIN | Calendario y costo de turnos | `docs/SHIFTS.md` |
 | `/club-alento` | ADMIN | Configuración/administración de Club | `docs/CLUB_POINTS.md` |
 | `/notificaciones` | ADMIN | Push manual + automatizaciones WhatsApp | `docs/PUSH_NOTIFICATIONS.md` |
@@ -54,7 +54,7 @@ Home 1 es la experiencia pública oficial. Ver `docs/HOME_VARIANTS.md`.
 | `/configuracion` | ADMIN | Sede, horarios, domicilios, repartidores, clientes y pagos | `docs/CONFIGURATION.md` |
 | `/personalizacion` | ADMIN | Imágenes de Home y hero público | `README.md`, `docs/CURRENT_STATE.md` |
 | `/usuarios` | ADMIN | Usuarios, roles y permisos sensibles | `docs/AUTH_ROLES_AND_PUBLIC_APP.md` |
-| `/masa` | ADMIN / KITCHEN | Preparación de masa exclusiva de Alentó | `docs/ALENTO_EXCLUSIVE_MODULES.md` |
+| `/masa` | ADMIN / KITCHEN | Preparación de masa exclusiva de Alentó, planificación por harina/bolas y registro de lotes ADN/salsa/masa | `docs/ALENTO_EXCLUSIVE_MODULES.md` |
 
 ## Repartidor
 

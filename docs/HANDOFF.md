@@ -925,3 +925,6 @@ Etapa 1 aprobada: modal amplio desde tarjeta, Movimientos/Compras/Ventas y costo
 
 ### Inventario — costo de existencias y ficha simplificada
 Movimientos y Compras sin importes comerciales. Valoración a costo promedio reconstruido desde movimientos y bases administrativas auditadas; no modifica ventas, Caja ni stock. Migración aditiva 20261202010000_inventory_cost_basis; backup previo y Quality CI. Pruebas de integración y validación productiva pendientes. Ver docs/INVENTORY.md.
+
+### Inventario — preparaciones internas
+Recetas y costos, ADN, salsa configurable, integración de DoughPreparation con lotes, planificación por harina o bolas, registro atómico y valoración por costo promedio, corrección auditada restringida. ADMIN configura/revierte; Cocina contabiliza sin costos visibles. Migración aditiva 20261202020000_inventory_production; conservar backup y validar Quality CI/integración antes de desplegar. No se activa descuento de ingredientes por venta. Ver docs/INVENTORY.md; configurar referencias y cantidades reales de salsa primero.
