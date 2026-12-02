@@ -922,3 +922,6 @@ Historial de tres paneles adaptables, tarjetas compartidas con Compras, etiqueta
 
 ### Inventario — ficha individual de trazabilidad (2026-12-01)
 Etapa 1 aprobada: modal amplio desde tarjeta, Movimientos/Compras/Ventas y costos con fechas y 25 registros por página; API de lectura protegida por ADMIN/CASHIER. Totales de rango y saldo histórico separados; precios directos de líneas de pedidos actuales con mapa capturado, no cobros, ni atribución de combos, ni costo histórico de salidas. No cambia el descuento automático ni Caja; sin migración. Pruebas agregadas de filtros; Quality CI, integración PostgreSQL y validación productiva pendientes. Etapa 2 (costos y utilidad) necesita propuesta y aprobación. Ver docs/INVENTORY.md.
+
+### Inventario — costo de existencias y ficha simplificada
+Movimientos y Compras sin importes comerciales. Valoración a costo promedio reconstruido desde movimientos y bases administrativas auditadas; no modifica ventas, Caja ni stock. Migración aditiva 20261202010000_inventory_cost_basis; backup previo y Quality CI. Pruebas de integración y validación productiva pendientes. Ver docs/INVENTORY.md.

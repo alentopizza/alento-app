@@ -417,3 +417,6 @@ Proyecto `app_alento`, servicios `alento-app`, `alento-db` (PostgreSQL 18) y `al
 ## Autorización contextual Push — 2026-11-29
 
 Consentimiento comercial separado de avisos operativos; autorización desde seguimiento firmado y confirmación, control en perfil, exclusión de dispositivos staff en campañas, origen y métricas por dispositivo, deduplicación de hitos de pedido. Migración aditiva `20261129230000_order_push_consent`; realizar backup previo, verificar CI y `prisma migrate deploy` durante el arranque. Se conservan suscripciones y claves VAPID; no se presumen permisos comerciales antiguos. Ver `docs/PUSH_NOTIFICATIONS.md`. Validación productiva pendiente.
+
+## Migración de valoración de inventario — 2026-12-01
+`20261202010000_inventory_cost_basis` crea una tabla aditiva de bases de costo, sin backfill ni modificaciones de existencias, compras, pagos o pedidos. Realizar backup verificado, confirmar Quality CI y desplegar manualmente alento-app; `npm run start` ejecuta `prisma migrate deploy`. No ejecutar db push ni asignar costos en masa. Validar /api/health y ficha de Inventario. Sin variables nuevas.

@@ -29,7 +29,7 @@ const secondary="inline-flex min-h-11 items-center justify-center rounded-xl bor
 const suggestions=CASH_EXPENSE_CATEGORIES.find(c=>c.name==="Insumos")?.subcategories??[];
 
 function unitName(unit:string,amount:number|string){
-  return unit==="unidad" ? Number(amount)===1?"unidad":"unidades" : unit;
+  return unit==="unidad" ? Math.abs(Number(amount))===1?"UNIDAD":"UNIDADES" : unit.toUpperCase();
 }
 
 // Category colors are independent of stock alerts and do not change stored categories.
@@ -344,7 +344,8 @@ export default function InventoryPage(){
       </div>
     </div>}
     {traceItem&&!modal&&<InventoryDialog key={"trace-"+traceItem.id} title={traceItem.name} description="Ficha de trazabilidad del insumo" wide full busy={false} error="" onClose={()=>setTraceItem(null)}>
-      <InventoryItemTrace key={traceItem.id} item={traceItem} categoryBadge={<InventoryCategoryBadge category={traceItem.category}/>}/>
+      <InventoryItemTrace key={traceItem.id} item={traceItem} categoryBadge={<InventoryCategoryBadge category={traceItem.category}/>} onCostSaved={()=>setNotice("Costo de inventario registrado correctamente.")}/>
+      {notice&&<div className="pointer-events-none fixed inset-x-3 top-3 z-[250] sm:left-auto sm:right-4 sm:w-96"><InventoryToast key={"trace:"+notice} message={notice} success onClose={dismissNotice}/></div>}
     </InventoryDialog>}
     {modal&&<InventoryDialog key={modal} title={modal==="CREATE"?"Nuevo insumo":modal==="PURCHASE"?"Registrar ingreso":"Salida / ajuste"} description={modal==="CREATE"?"Crea una referencia de inventario.":modal==="PURCHASE"?"Recibe mercancía y registra su pago en una sola operación.":"Registra una salida o compara existencias físicas."} wide={modal!=="CREATE"} busy={busy} error={error} onClose={closeModal}>
       {modal==="CREATE"?<form onSubmit={create} className="grid gap-3 sm:grid-cols-2">

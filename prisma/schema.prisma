@@ -1033,6 +1033,18 @@ model InventoryItem {
   movements InventoryMovement[]
   purchases InventoryPurchase[]
   beverageLink InventoryBeverageLink?
+  costBases InventoryCostBasis[]
+}
+
+model InventoryCostBasis {
+  id Int @id @default(autoincrement())
+  itemId Int
+  item InventoryItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  lastMovementId Int?
+  balance Decimal @db.Decimal(16, 3)
+  unitCost Decimal @db.Decimal(24, 8)
+  createdAt DateTime @default(now())
+  @@index([itemId, id])
 }
 model InventoryMovement {
   id Int @id @default(autoincrement())

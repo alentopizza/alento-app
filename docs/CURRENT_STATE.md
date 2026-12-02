@@ -1128,3 +1128,6 @@ Compras con cantidades rápidas, resumen de costo/stock/Caja, detalles opcionale
 
 ### Inventario — ficha de trazabilidad individual
 Consulta de solo lectura desde cada tarjeta, con historial paginado, compras, referencias de pedidos, saldos y valores directos disponibles. Sin migración ni cambios en reglas de descuento o Caja. Valores de líneas actuales de pedidos no equivalen a cobros o rentabilidad histórica. Validación de compilación e integración pendiente; ver docs/INVENTORY.md.
+
+### Inventario — valoración de mercancía
+Ficha de Movimientos y Compras sin importes de venta. Costo promedio y valor actual desde movimientos y bases iniciales auditadas. Si falta evidencia de costo se muestra pendiente. Migración aditiva; sin cambios en Caja o descuento de pedidos. Validación de integración pendiente.

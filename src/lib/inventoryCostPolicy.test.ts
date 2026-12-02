@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { calculateInventoryCost as c, parseInitialCost as p, type CostMovement } from "./inventoryCostPolicy";
+const m=(kind:string,quantity:string,balanceAfter:string,purchaseAmount:string|null=null,orderId:number|null=null):CostMovement=>({kind,quantity,balanceAfter,purchaseAmount,orderId});
+const basis={balance:"7",unitCost:"5000"};
+describe("valoración de existencias",()=>{
+  it("valora el saldo inicial y pondera compras",()=>{
+    expect(c(basis,[],"7")).toEqual({averageCost:"5000.00000000",inventoryValue:"35000.00"});
+    expect(c(basis,[m("PURCHASE","5","12","30000")],"12")).toEqual({averageCost:"5416.66666667",inventoryValue:"65000.00"});
+    expect(c(null,[m("PURCHASE","3","3","15000")],"3").inventoryValue).toBe("15000.00");
+  });
+  it("descuenta al costo y reintegra al costo de la salida identificada",()=>{
+    expect(c(basis,[m("SALE","-1","6",null,1)],"6").inventoryValue).toBe("30000.00");
+    expect(c(basis,[m("SALE","-1","6",null,1),m("PURCHASE","6","12","36000"),m("SALE_RETURN","1","13",null,1)],"13").inventoryValue).toBe("71000.00");
+  });
+  it("no inventa costo de cantidades sin evidencia",()=>{
+    expect(c(basis,[m("COUNT","1","8")],"8").inventoryValue).toBeNull();
+    expect(c(null,[m("COUNT","8","8"),m("SALE","-1","7",null,1),m("PURCHASE","5","12","30000")],"12").inventoryValue).toBeNull();
+    expect(c(basis,[m("SALE_RETURN","1","8",null,3)],"8").inventoryValue).toBeNull();
+    expect(c(basis,[],"8").inventoryValue).toBeNull();
+  });
+  it("trata faltantes, saldo cero y unidades de peso",()=>{
+    expect(c(basis,[m("SALE","-8","-1",null,1)],"-1").inventoryValue).toBeNull();
+    expect(c(basis,[m("SALE","-8","-1",null,1),m("PURCHASE","3","2","18000")],"2").inventoryValue).toBe("12000.00");
+    expect(c(basis,[m("OUT","-7","0")],"0").inventoryValue).toBe("0.00");
+    expect(c({balance:"2000",unitCost:"2.5"},[m("OUT","-250","1750")],"1750").inventoryValue).toBe("4375.00");
+  });
+  it("valida costo positivo y precisión",()=>{
+    expect(p("0.00000001")).toBe("0.00000001");
+    for(const value of ["0","-1","1e4","0.000000001","10000000000",""])expect(()=>p(value)).toThrow();
+  });
+});

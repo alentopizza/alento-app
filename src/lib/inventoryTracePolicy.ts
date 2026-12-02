@@ -1,7 +1,7 @@
 export const TRACE_PAGE_SIZE = 25;
 export const TRACE_KINDS = ["PURCHASE","OUT","COUNT","SALE","SALE_RETURN"] as const;
 export type TraceKind = typeof TRACE_KINDS[number];
-export type TraceView = "MOVEMENTS"|"PURCHASES"|"SALES";
+export type TraceView = "MOVEMENTS"|"PURCHASES";
 export function traceDate(value:string|null){
   if(!value)return undefined;
   if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new Error("Fecha inválida.");
@@ -18,7 +18,7 @@ export function traceFilters(params:URLSearchParams){
   const page=Number(rawPage);
   if(!/^\d+$/.test(rawPage)||!Number.isSafeInteger(page)||page<1||page>1000000)throw new Error("Página inválida.");
   const view=params.get("view")??"MOVEMENTS";
-  if(view!=="MOVEMENTS"&&view!=="PURCHASES"&&view!=="SALES")throw new Error("Vista inválida.");
+  if(view!=="MOVEMENTS"&&view!=="PURCHASES")throw new Error("Vista inválida.");
   const kind=params.get("kind")||undefined;
   if(kind&&!TRACE_KINDS.some(k=>k===kind))throw new Error("Movimiento inválido.");
   return {from,until,page,view,kind} as {from:Date|undefined;until:Date|undefined;page:number;view:TraceView;kind:string|undefined};
