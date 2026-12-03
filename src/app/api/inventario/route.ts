@@ -7,6 +7,8 @@ import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
 import { assertCashDateEditable, CASH_DATE_CLOSED_ERROR, CASH_SESSION_REQUIRED_ERROR, CASH_MOVEMENT_BEFORE_OPEN_ERROR } from "@/lib/cashRegisterLock";
 import { reportOperationalIncident } from "@/lib/observability";
 import { parseInitialCost } from "@/lib/inventoryCostPolicy";
+import { commercialCatalog } from "@/lib/inventoryCommercial";
+import { mappedCommercialIds } from "@/lib/inventoryCommercialPolicy";
 import { inventoryValuations } from "@/lib/inventoryValuation";
 import { stockFinancialSummary } from "@/lib/inventoryStockSummary";
 import { inventoryCategoryOptions,reclassifyRecipeLines,type RecipeLine } from "@/lib/inventoryPizzaRecipePolicy";
@@ -29,7 +31,7 @@ async function cashPayment(tx: Prisma.TransactionClient, staff: Staff, amount: n
   await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"CASH_EXPENSE_CREATED",entityType:"CASH_EXPENSE",entityId:expense.id,summary:`Pago de compra de inventario #${purchaseId}`,after:expense,source:"api/inventario"});
   return {cashExpenseId:expense.id,paidAt:now,paymentMethod:method};
 }
-const stockItems=(tx:Prisma.TransactionClient)=>tx.inventoryItem.findMany({orderBy:{name:"asc"},include:{_count:{select:{movements:true,purchases:true,costBases:true}},beverageLink:{select:{productId:true}}}});
+const stockItems=(tx:Prisma.TransactionClient)=>tx.inventoryItem.findMany({orderBy:{name:"asc"},include:{_count:{select:{movements:true,purchases:true,costBases:true}},beverageLink:{select:{productId:true,active:true}}}});
 async function readStock(includeValuation:boolean){
   if(includeValuation){
     try{
@@ -49,7 +51,7 @@ export async function GET(request:NextRequest) {
   let staff: Staff;
   try { staff = await requireStaffSession(["ADMIN","CASHIER"]); } catch(e) { return fail("Sin acceso.",e instanceof Error && e.message==="FORBIDDEN"?403:401); }
   const admin = staff.roles.includes("ADMIN");
-  const [stock,purchases,movements,legacyExpenses,pendingPurchases,beverages,recipes,pizzaRecipes] = await Promise.all([
+  const [stock,purchases,movements,legacyExpenses,pendingPurchases,beverages,recipes,pizzaRecipes,commercial] = await Promise.all([
     readStock(request.nextUrl.searchParams.get("valuation")==="1"),
     prisma.inventoryPurchase.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}},movement:{select:{voidedAt:true}}}}),
     prisma.inventoryMovement.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
@@ -58,14 +60,16 @@ export async function GET(request:NextRequest) {
     prisma.product.findMany({where:{OR:[{type:"STANDARD",category:{slug:"bebidas"},active:true},{inventoryBeverageLink:{isNot:null}}]},orderBy:{name:"asc"},select:{id:true,name:true,active:true,inventoryBeverageLink:{select:{itemId:true,active:true,activatedAt:true}}}}),
     prisma.inventoryProductionRecipe.findMany({select:{config:true}}),
     prisma.inventoryPizzaRecipe.findMany({select:{kind:true,lines:true}}),
+    commercialCatalog(prisma),
   ]);
   const inputRefs=new Set<number>(),outputRefs=new Set<number>(),commercialRefs=new Set<number>(),flavorRefs=new Set<number>();
   for(const r of recipes){const c=r.config as {inputs?:{itemId:number}[];outputs?:{itemId:number}[]};for(const x of c.inputs??[])inputRefs.add(x.itemId);for(const x of c.outputs??[])outputRefs.add(x.itemId);}
   for(const r of pizzaRecipes)for(const line of r.lines as RecipeLine[]){commercialRefs.add(line.itemId);if(r.kind==="FLAVOR")flavorRefs.add(line.itemId);}
+  const activeCommercial=new Set(mappedCommercialIds(commercial.active)),eligibleCommercial=new Set(mappedCommercialIds(commercial.eligible));
   const editableItems=stock.items.map(({_count,beverageLink,...i})=>{
     const usage={beverageLinked:Boolean(beverageLink),productionInput:inputRefs.has(i.id),productionOutput:outputRefs.has(i.id),commercialLinked:commercialRefs.has(i.id),flavorLinked:flavorRefs.has(i.id)};
-    const structural=inventoryStructureEditable(Number(i.balance),Boolean(_count.movements||_count.purchases||_count.costBases),usage.beverageLinked||usage.productionInput||usage.productionOutput||usage.commercialLinked);
-    return {...i,canChangeUnit:structural,categoryOptions:inventoryCategoryOptions(i,{...usage,structural}),canRename:!usage.productionOutput,...(stock.values?{valuation:stock.values.get(i.id)}:{})};
+    const structural=inventoryStructureEditable(Number(i.balance),Boolean(_count.movements||_count.purchases||_count.costBases),usage.beverageLinked||usage.productionInput||usage.productionOutput||usage.commercialLinked||i.autoCommercial);
+    return {...i,automaticDiscount:Boolean(beverageLink?.active)||activeCommercial.has(i.id),commercialEligible:eligibleCommercial.has(i.id),canChangeUnit:structural,categoryOptions:inventoryCategoryOptions(i,{...usage,structural}),canRename:!usage.productionOutput,...(stock.values?{valuation:stock.values.get(i.id)}:{})};
   });
   const pending = await prisma.inventoryPurchase.aggregate({where:{paidAt:null,movement:{voidedAt:null}},_sum:{amount:true}});
   let cashPaymentAvailable = true;
@@ -85,6 +89,32 @@ export async function POST(request: NextRequest) {
   const action = clean(body.action);
   const admin = staff.roles.includes("ADMIN");
   try {
+    if(action==="CONFIGURE_COMMERCIAL"){
+      if(!admin)return fail("Solo administración puede configurar el descuento automático.",403);
+      const readIds=(value:unknown)=>{
+        if(!Array.isArray(value)||value.length>1000||value.some(id=>typeof id!=="number"||!Number.isSafeInteger(id)||id<=0||id>2147483647)||new Set(value).size!==value.length)throw new InputError("Selección de referencias inválida.");
+        return (value as number[]).slice().sort((a,b)=>a-b);
+      };
+      const selected=readIds(body.itemIds),expected=readIds(body.expectedItemIds);
+      await prisma.$transaction(async tx=>{
+        await tx.$executeRaw`LOCK TABLE "InventoryPizzaRecipe" IN SHARE ROW EXCLUSIVE MODE`;
+        await tx.$executeRaw`LOCK TABLE "InventoryBeverageLink" IN SHARE MODE`;
+        const catalog=await commercialCatalog(tx);
+        const current=catalog.items.filter(i=>i.autoCommercial).map(i=>i.id).sort((a,b)=>a-b);
+        if(JSON.stringify(current)===JSON.stringify(selected))return;
+        if(JSON.stringify(current)!==JSON.stringify(expected))throw new InputError("La configuración cambió. Actualiza antes de guardar.");
+        const eligible=new Set(mappedCommercialIds(catalog.eligible));
+        if(selected.some(id=>!eligible.has(id)))throw new InputError("Selecciona únicamente referencias de bases o acompañantes confirmados y vigentes.");
+        const changes=catalog.items.filter(i=>i.autoCommercial!==selected.includes(i.id)).sort((a,b)=>a.id-b.id);
+        for(const item of changes)await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id=${item.id} FOR UPDATE`;
+        for(const item of changes){
+          const active=selected.includes(item.id);
+          const updated=await tx.inventoryItem.update({where:{id:item.id},data:{autoCommercial:active}});
+          await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_ITEM_UPDATED",entityType:"INVENTORY_ITEM",entityId:item.id,before:{autoCommercial:item.autoCommercial},after:{autoCommercial:updated.autoCommercial},summary:(active?"Descuento comercial activado: ":"Descuento comercial pausado: ")+item.name,source:"api/inventario"});
+        }
+      },{timeout:30000});
+      return NextResponse.json({ok:true});
+    }
     if (action==="ACTIVATE_BEVERAGE" || action==="PAUSE_BEVERAGE") {
       if(!admin) return fail("Solo administración puede configurar el descuento automático.",403);
       const productId=Number(body.productId);
@@ -152,7 +182,7 @@ export async function POST(request: NextRequest) {
         const linkedRecipes=pizzaRecipes.filter(r=>(r.lines as RecipeLine[]).some(l=>l.itemId===itemId));
         const productionInput=configs.some(c=>c.inputs?.some(r=>r.itemId===itemId));
         const usage={beverageLinked:Boolean(item.beverageLink),productionInput,productionOutput:output,commercialLinked:linkedRecipes.length>0,flavorLinked:linkedRecipes.some(r=>r.kind==="FLAVOR")};
-        const structural=inventoryStructureEditable(Number(item.balance),Boolean(item._count.movements||item._count.purchases||item._count.costBases),usage.beverageLinked||usage.productionInput||usage.productionOutput||usage.commercialLinked);
+        const structural=inventoryStructureEditable(Number(item.balance),Boolean(item._count.movements||item._count.purchases||item._count.costBases),usage.beverageLinked||usage.productionInput||usage.productionOutput||usage.commercialLinked||item.autoCommercial);
         if(output&&name!==item.name)throw new InputError("El nombre de una preparación vinculada está protegido.");
         if(unit!==item.unit&&!structural)throw new InputError("La unidad está protegida por historial o vinculaciones. Usa una equivalencia sin alterar sus registros.");
         if(!inventoryCategoryOptions(item,{...usage,structural}).includes(category))throw new InputError("La categoría no es compatible con el historial o las vinculaciones de esta referencia. Revisa las recetas, preparaciones o bebidas vinculadas.");

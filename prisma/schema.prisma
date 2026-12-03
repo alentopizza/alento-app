@@ -1036,6 +1036,7 @@ model InventoryItem {
   movements InventoryMovement[]
   purchases InventoryPurchase[]
   beverageLink InventoryBeverageLink?
+  autoCommercial Boolean @default(false)
   costBases InventoryCostBasis[]
 }
 
@@ -1112,6 +1113,8 @@ model InventoryOrderTracking {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   mapping Json
   applied Json
+  commercialMapping Json?
+  commercialApplied Json?
 }
 
 model InventoryProductionRecipe {

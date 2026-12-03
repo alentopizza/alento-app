@@ -151,7 +151,7 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
           <p className={label}>Motivo del movimiento</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Motivo">{reasons.map(r=><button type="button" key={r} disabled={busy} className={chosen(reason===r)} aria-pressed={reason===r} onClick={()=>setReason(r)}>{r}</button>)}</div>
           <label className="mt-3 block"><span className={label}>{reason==="Otro"?"Escribe el motivo":"Observación adicional (opcional)"}</span><textarea key={kind} name="note" className={field} required={reason==="Otro"} maxLength={reason==="Otro"?500:450}/></label>
-          {action==="COUNT"&&<p className="mt-2 alento-ui-body text-neutral-500">Cuenta solo existencias disponibles, sin incluir bebidas ya comprometidas en pedidos.</p>}
+          {action==="COUNT"&&<p className="mt-2 alento-ui-body text-neutral-500">Cuenta solo existencias disponibles, sin incluir insumos ya comprometidos en pedidos.</p>}
         </div>}
         {localError&&<p role="alert" className="alento-ui-body text-red-700">{localError}</p>}
         {item&&entered!==null&&!projection&&<p role="alert" className="alento-ui-body text-red-700">No hay existencias suficientes para esta salida.</p>}
