@@ -9,4 +9,8 @@ DO $$ DECLARE c record; BEGIN
    EXECUTE format('ALTER TABLE "InventoryMovement" ADD CONSTRAINT %I CHECK ((%s) OR ("kind" = ''MANUAL_REVERSAL'' AND "reversalOfId" IS NOT NULL))',c.conname,c.expr);
  END LOOP;
 END $$;
+ALTER TABLE "InventoryMovement" ADD CONSTRAINT "InventoryMovement_manual_reversal_check" CHECK (
+ ("kind" = 'MANUAL_REVERSAL' AND "reversalOfId" IS NOT NULL AND "voidedAt" IS NULL AND "orderId" IS NULL AND "productionBatchId" IS NULL)
+ OR ("kind" <> 'MANUAL_REVERSAL' AND "reversalOfId" IS NULL)
+);
 COMMIT;

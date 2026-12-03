@@ -61,7 +61,7 @@ function MovementRows({rows,u,onVoid}:{rows:Movement[];u:string;onVoid:(m:Moveme
       <td className={cell}><span className={"alento-ui-status tabular-nums "+(Number(m.quantity)<0?"text-red-700":Number(m.quantity)>0?"text-emerald-700":"text-neutral-700")}>{signed(m.quantity,u)}</span></td>
       <td className={cell}>{m.purchase?money(m.purchase.amount):m.productionBatchId!=null?m.productionCost!=null?money(m.productionCost):"COSTO PENDIENTE":"—"}</td>
       <td className={cell}><span className={"inline-block rounded-lg bg-neutral-100 px-2 py-1 alento-ui-status tabular-nums "+(Number(m.balanceAfter)<0?"text-red-700":"text-neutral-900")}>{quantity(m.balanceAfter,u)}</span></td>
-      <td className={cell}>{m.canVoid?<button type="button" className={action+" !text-red-700 !border-red-200 uppercase"} onClick={()=>onVoid(m)}><Undo2 size={15}/>Anular</button>:<span title={m.voidBlock??undefined} className="text-neutral-400">—</span>}</td>
+      <td className={cell}>{m.canVoid?<button type="button" className={action+" !text-red-700 !border-red-200 uppercase"} onClick={()=>onVoid(m)}><Undo2 size={15}/>Anular</button>:<span title={m.voidBlock??undefined} className="text-neutral-500">{m.voidedAt?"Anulado":m.voidBlock&&["PURCHASE","COUNT","OUT"].includes(m.kind)?"Bloqueado":"—"}</span>}</td>
     </tr>;
   })}</Table>;
 }
@@ -70,7 +70,7 @@ function PurchaseRows({rows,u}:{rows:Purchase[];u:string}){
     <td className={cell}><p>{date(p.receivedAt)}</p><p className="mt-1 alento-ui-label text-neutral-500">Compra #{p.id}{p.invoice?" · Factura "+p.invoice:" · Sin factura registrada"}</p></td>
     <td className={cell}><p className="break-words">{p.supplier}</p><p className="mt-1 alento-ui-label text-neutral-500">{p.condition}{p.packages!=null?" · "+p.packages+" paquetes":""}{p.expiresAt?" · Vence "+p.expiresAt.slice(0,10).split("-").reverse().join("/"):""}</p></td>
     <td className={cell}>{quantity(p.quantity,u)}</td><td className={cell}>{p.unitCost!=null?costMoney(p.unitCost)+" / "+u.toUpperCase():"—"}</td><td className={cell}><strong className="alento-ui-status tabular-nums">{money(p.amount)}</strong></td>
-    <td className={cell}><Tag tone={p.paidAt?"bg-emerald-50 text-emerald-800":"bg-amber-50 text-amber-900"}>{p.movement.voidedAt?"Anulada":p.paidAt?"Pagada":"Pendiente"}</Tag>{p.paidAt&&<p className="mt-1 alento-ui-label text-neutral-500">{p.paymentMethod??"Sin especificar"} · {date(p.paidAt)}{p.cashExpenseId!=null?" · Salida #"+p.cashExpenseId:""}</p>}</td>
+    <td className={cell}><Tag tone={p.movement.voidedAt?"bg-neutral-200 text-neutral-700":p.paidAt?"bg-emerald-50 text-emerald-800":"bg-amber-50 text-amber-900"}>{p.movement.voidedAt?"Anulada":p.paidAt?"Pagada":"Pendiente"}</Tag>{p.paidAt&&<p className="mt-1 alento-ui-label text-neutral-500">{p.paymentMethod??"Sin especificar"} · {date(p.paidAt)}{p.cashExpenseId!=null?" · Salida #"+p.cashExpenseId:""}</p>}</td>
   </tr>)}</Table>;
 }
 export function InventoryItemTrace({item,categoryBadge,onCostSaved,onVoided}:{item:Item;categoryBadge:ReactNode;onCostSaved:()=>void;onVoided:()=>void}){

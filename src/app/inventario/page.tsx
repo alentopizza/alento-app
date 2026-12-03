@@ -124,7 +124,7 @@ function InventoryPurchaseRecord({purchase:p,category,action}:{purchase:Purchase
       <div className="min-w-0 flex-1"><h3 className="alento-ui-status break-words text-neutral-950">{p.item.name}</h3><div className="mt-1"><InventoryCategoryBadge category={category}/></div></div>
       <div className="min-w-0 text-right"><p className={historyLabel}>Valor de compra</p><p className="alento-ui-status break-words tabular-nums text-neutral-950">{money(p.amount)}</p></div>
     </div>
-    <div className="mt-3 flex flex-wrap gap-1.5"><span className={historyTag+(p.paidAt?" border-emerald-200 bg-emerald-50 text-emerald-800":" border-amber-200 bg-amber-50 text-amber-900")}>{p.movement?.voidedAt?"Anulada":p.paidAt?"Pagada":"Pendiente de pago"}</span></div>
+    <div className="mt-3 flex flex-wrap gap-1.5"><span className={historyTag+(p.movement?.voidedAt?" border-neutral-200 bg-neutral-100 text-neutral-700":p.paidAt?" border-emerald-200 bg-emerald-50 text-emerald-800":" border-amber-200 bg-amber-50 text-amber-900")}>{p.movement?.voidedAt?"Anulada":p.paidAt?"Pagada":"Pendiente de pago"}</span></div>
     <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 rounded-lg bg-neutral-50 p-2.5">
       <div className="min-w-0"><dt className={historyLabel}>Cantidad recibida</dt><dd className="mt-0.5 alento-ui-control break-words tabular-nums text-neutral-900">{qty(p.quantity)} {unitName(p.item.unit,p.quantity)}</dd></div>
       <div className="min-w-0"><dt className={historyLabel}>Costo por {p.item.unit}</dt><dd className="mt-0.5 alento-ui-control break-words tabular-nums text-neutral-900">{money(Number(p.amount)/Number(p.quantity))}</dd></div>

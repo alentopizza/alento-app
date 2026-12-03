@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
-import { requireStaffSession } from "@/lib/auth";
+import type { requireStaffSession } from "@/lib/auth";
 import { assertCashDateEditable } from "@/lib/cashRegisterLock";
 import { inventoryValuation } from "@/lib/inventoryValuation";
 import { staffAuditActor,writeAuditLog } from "@/lib/auditLog";
@@ -35,7 +35,7 @@ export async function voidInventoryMovement(tx:Prisma.TransactionClient,staff:St
    const expenseId=purchase.cashExpenseId;
    await tx.$queryRaw`SELECT id FROM "CashExpense" WHERE id=${expenseId} FOR UPDATE`;
    const expense=await tx.cashExpense.findUnique({where:{id:expenseId},include:{payrollPayment:true}});
-   if(!expense||expense.payrollPayment||!expense.amount.eq(purchase.amount))throw new VoidConflict("El pago vinculado requiere revisión administrativa.");
+   if(!expense||expense.payrollPayment||expense.driverId!==null||!expense.amount.eq(purchase.amount))throw new VoidConflict("El pago vinculado requiere revisión administrativa.");
    if(expense.source==="INVENTORY_PURCHASE"){
      let paymentSession;
      try{paymentSession=await assertCashDateEditable(expense.occurredAt,tx);}catch{throw new VoidConflict("El pago pertenece a otra sesión de Caja.");}

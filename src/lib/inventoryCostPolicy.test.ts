@@ -39,3 +39,16 @@ describe("valoración de existencias",()=>{
     for(const value of ["0","-1","1e4","0.000000001","10000000000",""])expect(()=>p(value)).toThrow();
   });
 });
+
+describe("anulación de inventario",()=>{
+ it("restaura el costo anterior de una compra a precio diferente",()=>{
+  expect(c(basis,[m("PURCHASE","5","12","30000"),{...m("MANUAL_REVERSAL","-5","7"),productionRestoreCost:"5000.000000000000"}],"7")).toEqual(c(basis,[],"7"));
+ });
+ it("restaura una salida manual que agotó el saldo",()=>{
+  expect(c(basis,[m("OUT","-7","0"),{...m("MANUAL_REVERSAL","7","7"),productionRestoreCost:"5000.000000000000"}],"7")).toEqual(c(basis,[],"7"));
+ });
+ it("no inventa valor previo y distingue saldo cero",()=>{
+  expect(c(null,[m("COUNT","5","5"),m("PURCHASE","1","6","5000"),{...m("MANUAL_REVERSAL","-1","5"),productionRestoreCost:null}],"5").inventoryValue).toBeNull();
+  expect(c(null,[m("PURCHASE","1","1","5000"),{...m("MANUAL_REVERSAL","-1","0"),productionRestoreCost:null}],"0").inventoryValue).toBe("0.00");
+ });
+});

@@ -7,7 +7,7 @@ import { parseInitialCost } from "@/lib/inventoryCostPolicy";
 import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
 import { reportOperationalIncident } from "@/lib/observability";
 import { voidInventoryMovement,VoidConflict } from "@/lib/inventoryVoid";
-import { voidBlock } from "@/lib/inventoryVoidPolicy";
+import { voidBlock,bogotaDate } from "@/lib/inventoryVoidPolicy";
 import { TRACE_PAGE_SIZE, traceFilters } from "@/lib/inventoryTracePolicy";
 
 const fail=(error:string,status=400)=>NextResponse.json({error},{status});
@@ -62,8 +62,16 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{id:strin
         tx.inventoryCostBasis.findFirst({where:{itemId},orderBy:{id:"desc"}}),
       ]);
       return {item,summary,view,page,take,total,rows:rows.map(m=>{
-        const reason=voidBlock(m,latest?.id??null,session,now,basis);
-        return {...m,canVoid:staff.roles.includes("ADMIN")&&!reason&&item.balance.eq(m.balanceAfter)&&item.balance.minus(m.quantity).gte(0),voidBlock:reason};
+        let reason=voidBlock(m,latest?.id??null,session,now,basis);
+        if(!reason&&!item.balance.eq(m.balanceAfter))reason="El saldo cambió. Actualiza la ficha.";
+        if(!reason&&item.balance.minus(m.quantity).lt(0))reason="La anulación dejaría un saldo negativo.";
+        if(!reason&&m.kind==="PURCHASE"){
+          const p=m.purchase,expense=p?.cashExpense;
+          if(!p||p.paidAt&&!expense)reason="La compra o el pago requiere revisión administrativa.";
+          else if(expense?.source==="INVENTORY_PURCHASE"&&(!session||expense.occurredAt<session.openedAt||bogotaDate(expense.occurredAt)!==bogotaDate(now)))reason="El pago pertenece a otra sesión o fecha.";
+          else if(expense&&expense.source!=="INVENTORY_PURCHASE"&&!(expense.source==="MANUAL"&&p.paymentMethod==="Salida histórica"))reason="El origen del pago requiere revisión administrativa.";
+        }
+        return {...m,canVoid:staff.roles.includes("ADMIN")&&!reason,voidBlock:staff.roles.includes("ADMIN")?reason:null};
       })};
     },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:15000});
     if(!result)return fail("Insumo no encontrado.",404);
@@ -77,7 +85,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{id:strin
 class CostConflict extends Error {}
 export async function POST(request:NextRequest,{params}:{params:Promise<{id:string}>}){
   let staff:Awaited<ReturnType<typeof requireStaffSession>>;
-  try{staff=await requireStaffSession(["ADMIN"]);}catch(e){return fail("Solo administración puede registrar el costo.",e instanceof Error&&e.message==="FORBIDDEN"?403:401);}
+  try{staff=await requireStaffSession(["ADMIN"]);}catch(e){return fail("Solo administración puede registrar costos o anular movimientos.",e instanceof Error&&e.message==="FORBIDDEN"?403:401);}
   const {id:rawId}=await params;
   const itemId=Number(rawId);
   if(!/^\d+$/.test(rawId)||!Number.isSafeInteger(itemId)||itemId<=0||itemId>2147483647)return fail("Referencia inválida.");
