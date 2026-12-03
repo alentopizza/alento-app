@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Boxes, ClipboardCheck, Package, ReceiptText, ArrowLeftRight, RefreshCcw, Plus, Milk, AlertTriangle, CircleCheck, Search, ArrowDownToLine, ArrowUpFromLine, Utensils, ShoppingCart, Wallet, CalendarDays, UserRound, FileText, ChevronRight, ChefHat, Pencil } from "lucide-react";
+import { Boxes, ClipboardCheck, Package, ReceiptText, ArrowLeftRight, RefreshCcw, Plus, Milk, AlertTriangle, CircleCheck, Search, ArrowDownToLine, ArrowUpFromLine, Utensils, ShoppingCart, Wallet, CalendarDays, UserRound, FileText, ChefHat, Pencil, Zap } from "lucide-react";
 import { INVENTORY_CATEGORIES, INVENTORY_PAYMENT_METHODS } from "@/lib/inventoryPolicy";
 import { CASH_EXPENSE_CATEGORIES } from "@/lib/cashExpenseCatalog";
 import { InventoryBeverageLinks, type Beverage } from "@/components/InventoryBeverageLinks";
@@ -70,30 +70,31 @@ function InventoryStockCard({item,busy,canProduce,onIncome,onOutcome,onTrace,onE
   return <article className={"relative flex min-w-0 flex-col rounded-xl border border-neutral-200 border-l-[3px] bg-white p-3 shadow-sm transition-shadow hover:shadow-md focus-within:ring-2 focus-within:ring-amber-400 "+(critical?"border-l-red-600":low?"border-l-amber-400":"border-l-emerald-500")}>
     <button type="button" aria-label={"Ver ficha de trazabilidad de "+item.name} title="Ver ficha de trazabilidad" disabled={busy} onClick={onTrace} className="absolute inset-0 z-10 cursor-pointer rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-500 disabled:cursor-default"/>
     <div className="flex min-w-0 items-start gap-2">
-      <div className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border "+categoryTone}><CategoryIcon size={19} aria-hidden="true"/></div>
+      <div className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border "+categoryTone}><CategoryIcon size={18} aria-hidden="true"/></div>
       <div className="min-w-0 flex-1">
         <h3 className="alento-ui-status break-words text-neutral-950">{item.name}</h3>
-        <div className="mt-1"><InventoryCategoryBadge category={item.category}/></div>
-        <div className={"mt-1 inline-flex rounded-md px-1.5 py-0.5 alento-ui-label uppercase "+(item.automaticDiscount?"bg-emerald-50 text-emerald-800":item.autoCommercial?"bg-amber-50 text-amber-900":"bg-neutral-100 text-neutral-600")}>{item.automaticDiscount?"Descuento automático activo":item.autoCommercial?"Receta por revisar":"Control manual"}</div>
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          <InventoryCategoryBadge category={item.category}/>
+          <span className={"inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 alento-ui-label uppercase "+(item.automaticDiscount?"bg-emerald-50 text-emerald-800":item.autoCommercial?"bg-amber-50 text-amber-900":"bg-neutral-100 text-neutral-600")} title={item.automaticDiscount?"Descuento automático activo":undefined}>{item.automaticDiscount?<><Zap size={12} className="shrink-0" aria-hidden="true"/>Descuento activo</>:item.autoCommercial?"Receta por revisar":"Control manual"}</span>
+        </div>
       </div>
       {onEdit&&<button type="button" aria-label={"Editar "+item.name} title="Editar insumo" disabled={busy} onClick={onEdit} className="relative z-20 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-600 hover:border-amber-400 hover:bg-amber-50"><Pencil size={17}/></button>}
-      <ChevronRight size={18} className="mt-1 shrink-0 text-neutral-400" aria-hidden="true"/>
     </div>
-    <div className="mt-2 flex flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
-      <div className="min-w-0">
-        <p className="alento-ui-label uppercase tracking-wide text-neutral-600">Disponible</p>
-        <p className="break-words tabular-nums"><strong className={"alento-ui-title "+(critical?"text-red-700":low?"text-amber-800":"text-neutral-950")}>{qty(item.balance)}</strong> <span className="alento-ui-label text-neutral-600">{unitName(item.unit,item.balance)}</span></p>
+    <div className="mt-2 flex flex-1 flex-col justify-end gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <span className="alento-ui-label uppercase tracking-wide text-neutral-600">Disponible</span>
+        <span className={"inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 alento-ui-label uppercase "+tone}><StatusIcon size={12} className="shrink-0" aria-hidden="true"/>{status}</span>
       </div>
-      <div className="min-w-0 text-right">
-        <span className={"inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 alento-ui-label uppercase tracking-wide "+tone}><StatusIcon size={12} className="shrink-0" aria-hidden="true"/>{status}</span>
-        <div className="mt-1 flex flex-wrap items-baseline justify-end gap-x-1.5 gap-y-0"><span className="alento-ui-label whitespace-nowrap uppercase tracking-wide text-neutral-600">Stock mínimo</span><span className="alento-ui-control whitespace-nowrap tabular-nums font-bold text-neutral-800">{qty(item.minimum)} {unitName(item.unit,item.minimum)}</span></div>
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)] items-end gap-2">
+        <p className="min-w-0 break-words tabular-nums"><strong className={"alento-ui-title "+(critical?"text-red-700":low?"text-amber-800":"text-neutral-950")}>{qty(item.balance)}</strong> <span className="alento-ui-label text-neutral-600">{unitName(item.unit,item.balance)}</span></p>
+        <div className="min-w-0 border-l border-neutral-200 pl-2 text-right"><p className="alento-ui-label uppercase text-neutral-600">Stock mínimo</p><p className="alento-ui-control break-words tabular-nums text-neutral-800">{qty(item.minimum)} {unitName(item.unit,item.minimum)}</p></div>
+      </div>
+      <div className="grid grid-cols-2 gap-2 rounded-lg bg-neutral-50 px-2 py-1.5">
+        <div className="min-w-0"><p className="alento-ui-label uppercase text-neutral-600">Costo / {item.unit==="unidad"?"UND.":item.unit.toUpperCase()}</p><p className="break-words alento-ui-control font-bold tabular-nums">{item.valuation?.averageCost!=null?inventoryCostLabel(item.valuation.averageCost):"—"}</p></div>
+        <div className="min-w-0 border-l border-neutral-200 pl-2"><p className="alento-ui-label uppercase text-neutral-600">Valor inventario</p><p className={"break-words alento-ui-control font-bold tabular-nums "+(item.valuation?.inventoryValue!=null?"text-emerald-800":balance<0?"text-red-700":"text-amber-800")}>{item.valuation?.inventoryValue!=null?inventoryCostLabel(item.valuation.inventoryValue):balance<0?"Saldo negativo":balance===0?"Sin existencias":item.valuation?"Costo pendiente":"—"}</p></div>
       </div>
     </div>
-    <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-neutral-50 p-2">
-      <div className="min-w-0"><p className="alento-ui-label uppercase text-neutral-600">Costo / {item.unit==="unidad"?"UND.":item.unit.toUpperCase()}</p><p className="mt-0.5 break-words alento-ui-control font-bold tabular-nums">{item.valuation?.averageCost!=null?inventoryCostLabel(item.valuation.averageCost):"—"}</p></div>
-      <div className="min-w-0 border-l border-neutral-200 pl-2"><p className="alento-ui-label uppercase text-neutral-600">Valor en inventario</p><p className={"mt-0.5 break-words alento-ui-control font-bold tabular-nums "+(item.valuation?.inventoryValue!=null?"text-emerald-800":"text-amber-800")}>{item.valuation?.inventoryValue!=null?inventoryCostLabel(item.valuation.inventoryValue):balance<0?"Saldo negativo":balance===0?"Sin existencias":item.valuation?"Costo pendiente":"—"}</p></div>
-    </div>
-    <div className="relative z-20 mt-2 grid grid-cols-2 gap-1.5 border-t border-neutral-100 pt-2">
+    <div className="relative z-20 mt-2 grid grid-cols-2 gap-1.5 border-t border-neutral-100 pt-1.5">
       <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-[var(--brand-red)] px-1.5 py-1 alento-ui-control font-bold uppercase tracking-wide text-white hover:brightness-95 disabled:opacity-50" disabled={busy||item.category==="Preparaciones"&&!canProduce} title={item.category==="Preparaciones"&&!canProduce?"La producción se registra en Cocina o Administración":undefined} onClick={onIncome}><ArrowDownToLine size={15} className="shrink-0" aria-hidden="true"/>{item.category==="Preparaciones"?"PRODUCCIÓN":"INGRESO"}</button>
       <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg border border-neutral-300 px-1.5 py-1 text-center alento-ui-control font-bold uppercase tracking-wide text-neutral-900 hover:bg-neutral-50 disabled:opacity-50" disabled={busy} onClick={onOutcome}><ArrowUpFromLine size={15} className="shrink-0" aria-hidden="true"/>SALIDA</button>
     </div>
