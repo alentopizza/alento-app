@@ -6,8 +6,8 @@ type Item={id:number;name:string;category:string;unit:string;minimum:string;bala
 const field="min-h-11 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 alento-ui-control focus:border-amber-400 focus:outline-none disabled:bg-neutral-100";
 const label="mb-1.5 block alento-ui-label uppercase tracking-wide text-neutral-600";
 const unitLabels:Record<string,string>={unidad:"UNIDADES",g:"GRAMOS (G)",ml:"MILILITROS (ML)"};
-export function InventoryItemEditor({item,busy,onClose,onSave,suggestions=[]}:{item?:Item;busy:boolean;suggestions?:string[];onClose:()=>void;onSave:(data:Record<string,string>)=>Promise<void>}){
-  const [name,setName]=useState(item?.name??""),[category,setCategory]=useState(item?.category??"Bebidas"),[unit,setUnit]=useState(item?.unit??"unidad"),[minimum,setMinimum]=useState(item?.minimum??"0"),[equivalence,setEquivalence]=useState(item?.gramsPerLiter??"");
+export function InventoryItemEditor({item,busy,onClose,onSave,suggestions=[],initialCategory=""}:{item?:Item;initialCategory?:string;busy:boolean;suggestions?:string[];onClose:()=>void;onSave:(data:Record<string,string>)=>Promise<void>}){
+  const [name,setName]=useState(item?.name??""),[category,setCategory]=useState(item?.category??(INVENTORY_CATEGORIES.find(c=>c===initialCategory)??"Bebidas")),[unit,setUnit]=useState(item?.unit??"unidad"),[minimum,setMinimum]=useState(item?.minimum??"0"),[equivalence,setEquivalence]=useState(item?.gramsPerLiter??"");
   const structural=!item||item.canChangeUnit===true;
   const categoryOptions=item?.categoryOptions??(structural?INVENTORY_CATEGORIES:[item?.category??category]);
   const categoryChanged=Boolean(item&&category!==item.category);

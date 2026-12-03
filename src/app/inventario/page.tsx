@@ -11,6 +11,8 @@ import { InventoryItemTrace } from "@/components/InventoryItemTrace";
 import { InventoryDialog, InventoryToast } from "@/components/InventoryOverlays";
 import { InventoryItemEditor } from "@/components/InventoryItemEditor";
 import { ProductionWorkspace } from "@/components/InventoryProduction";
+import { useInventoryPreference } from "@/lib/useInventoryPreference";
+import { stockCategory } from "@/lib/inventoryPreferences";
 import type { StockValuation,StockFinancialSummary } from "@/lib/inventoryStockSummary";
 import { InventoryFinancialSummary, inventoryCostLabel } from "@/components/InventoryFinancialSummary";
 
@@ -180,8 +182,10 @@ export default function InventoryPage(){
   const [notice,setNotice]=useState("");
   const dismissNotice=useCallback(()=>setNotice(""),[]);
   const dismissError=useCallback(()=>setError(""),[]);
-  const [query,setQuery]=useState("");
-  const [categoryFilter,setCategoryFilter]=useState("");
+  const [query,setQuery]=useInventoryPreference("stock-query");
+  const [storedCategory,setCategoryFilter]=useInventoryPreference("stock-category");
+  const categoryFilter=stockCategory(storedCategory);
+  const [recipeDirty,setRecipeDirty]=useState(false),[recipeBusy,setRecipeBusy]=useState(false);
   const [modal,setModal]=useState<InventoryModal|null>(null);
   const [traceItem,setTraceItem]=useState<Item|null>(null);
   const [itemId,setItemId]=useState("");
@@ -213,9 +217,13 @@ export default function InventoryPage(){
   const filtered=data.items.filter(i=>(!categoryFilter||i.category===categoryFilter)&&i.name.toLocaleLowerCase("es").includes(query.toLocaleLowerCase("es")));
 
   function changeTab(next:Tab){
-    setTab(next);setError("");if(next==="STOCK"&&tab!=="STOCK")void load();
+    if(next===tab||recipeBusy)return;
+    if(tab==="LINKS"&&recipeDirty&&!window.confirm("Tienes cambios sin guardar. ¿Deseas descartarlos?"))return;
+    setRecipeDirty(false);setTab(next);setError("");if(next==="STOCK")void load();
   }
   function openModal(next:InventoryModal,item?:Item,movement?:"COUNT"|"OUT"){
+    if(recipeBusy)return;
+    if(next==="CREATE"&&tab==="LINKS"&&recipeDirty&&!window.confirm("Si guardas el nuevo insumo, regresarás a Existencias y se descartarán los cambios de la receta. ¿Continuar?"))return;
     setItemId(item?String(item.id):"");setInitialMovement(movement);setError("");setNotice("");setModal(next);
   }
   function closeModal(){if(!mutation.current){setModal(null);setError("");}}
@@ -256,8 +264,8 @@ export default function InventoryPage(){
       <p className="mt-1 alento-ui-body text-white/85">Control de insumos, entradas de mercancía y pagos vinculados a Caja.</p>
     </header>
     <nav aria-label="Secciones de inventario" className="flex flex-wrap items-center gap-1 rounded-xl border border-neutral-200 bg-white p-1.5">
-      {tabs.map(({id,label:caption,Icon})=><button key={id} type="button" disabled={busy} onClick={()=>changeTab(id)} aria-current={tab===id?"page":undefined} className={"alento-ui-control flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1.5 "+(tab===id?"bg-[#ffcc00] text-neutral-950":"text-neutral-700 hover:bg-neutral-100")}><Icon size={18} aria-hidden="true"/>{caption}</button>)}
-      {data.admin&&<button type="button" disabled={busy||loading} className={primary+" ml-auto uppercase tracking-wide shadow-sm hover:brightness-95"} onClick={()=>openModal("CREATE")}><Plus size={18} aria-hidden="true"/>NUEVO INSUMO</button>}
+      {tabs.map(({id,label:caption,Icon})=><button key={id} type="button" disabled={busy||recipeBusy} onClick={()=>changeTab(id)} aria-current={tab===id?"page":undefined} className={"alento-ui-control flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1.5 "+(tab===id?"bg-[#ffcc00] text-neutral-950":"text-neutral-700 hover:bg-neutral-100")}><Icon size={18} aria-hidden="true"/>{caption}</button>)}
+      {data.admin&&<button type="button" disabled={busy||loading||recipeBusy} className={primary+" ml-auto uppercase tracking-wide shadow-sm hover:brightness-95"} onClick={()=>openModal("CREATE")}><Plus size={18} aria-hidden="true"/>NUEVO INSUMO</button>}
     </nav>
     {!modal&&!traceItem&&!busy&&(notice||error)&&typeof document!=="undefined"&&createPortal(
       <div className="pointer-events-none fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[250] flex flex-col gap-2 sm:left-auto sm:right-4 sm:w-96">
@@ -265,9 +273,9 @@ export default function InventoryPage(){
         {error&&<InventoryToast key={"error:"+error} message={error} success={false} onClose={dismissError}/>}
       </div>,document.body
     )}
-    {tab==="LINKS"&&<ProductionWorkspace canConfigure={data.admin} onChanged={()=>{void load();}} direct={<InventoryBeverageLinks beverages={data.beverages} items={data.items} admin={data.admin} busy={busy||loading} save={save}/>}/> }
+    {tab==="LINKS"&&<ProductionWorkspace canConfigure={data.admin} onRecipeDirty={setRecipeDirty} onRecipeBusy={setRecipeBusy} onChanged={()=>{void load();}} direct={<InventoryBeverageLinks beverages={data.beverages} items={data.items} admin={data.admin} busy={busy||loading} save={save}/>}/> }
     {tab==="STOCK"&&<>
-      <InventoryFinancialSummary summary={data.financialSummary??null} loading={loading} selectedCategory={categoryFilter} onCategory={category=>{setCategoryFilter(category);setQuery("");}} onRefresh={()=>void load()}/>
+      <InventoryFinancialSummary summary={data.financialSummary??null} loading={loading} selectedCategory={categoryFilter} onCategory={setCategoryFilter} onRefresh={()=>void load()}/>
       <section className={panel}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 alento-ui-title"><Package size={20} className="text-[var(--brand-red)]" aria-hidden="true"/>Existencias <span className="alento-ui-label text-neutral-500">({filtered.length})</span></h2>
@@ -303,7 +311,7 @@ export default function InventoryPage(){
       {notice&&<div className="pointer-events-none fixed inset-x-3 top-3 z-[250] sm:left-auto sm:right-4 sm:w-96"><InventoryToast key={"trace:"+notice} message={notice} success onClose={dismissNotice}/></div>}
     </InventoryDialog>}
     {modal&&<InventoryDialog key={modal} title={modal==="EDIT"?"EDITAR INSUMO":modal==="CREATE"?"NUEVO INSUMO":modal==="PURCHASE"?"Registrar ingreso":"Salida / ajuste"} description={modal==="EDIT"?"Corrige los datos de la referencia sin alterar existencias.":modal==="CREATE"?"Crea una referencia de inventario.":modal==="PURCHASE"?"Recibe mercancía y registra su pago en una sola operación.":"Registra una salida o compara existencias físicas."} wide={modal==="PURCHASE"||modal==="COUNT"} busy={busy} error={error} onClose={closeModal}>
-      {modal==="CREATE"||modal==="EDIT"?<InventoryItemEditor key={modal+itemId} suggestions={suggestions} item={modal==="EDIT"?data.items.find(i=>String(i.id)===itemId):undefined} busy={busy} onClose={closeModal} onSave={async values=>{const item=modal==="EDIT"?data.items.find(i=>String(i.id)===itemId):undefined;if(modal==="EDIT"&&!item)return;if(await save(item?{action:"EDIT",itemId:item.id,...values,expectedName:item.name,expectedUnit:item.unit,expectedCategory:item.category,expectedMinimum:item.minimum,expectedEquivalence:item.gramsPerLiter}:{action:"CREATE",...values},item?"Insumo actualizado correctamente.":"Insumo creado correctamente.")){setQuery("");setCategoryFilter("");setTab("STOCK");setModal(null);}}}/>:<InventoryMovementForm key={modal+"-"+itemId+"-"+(initialMovement??"default")} tab={modal} initialKind={initialMovement} items={data.items} itemId={itemId} onItemChange={setItemId} purchases={data.purchases.filter(p=>!p.movement?.voidedAt)} legacyExpenses={data.legacyExpenses} admin={data.admin} cashPaymentAvailable={data.cashPaymentAvailable} busy={busy||loading} save={save} refresh={load} embedded onSuccess={()=>setModal(null)}/>}
+      {modal==="CREATE"||modal==="EDIT"?<InventoryItemEditor key={modal+itemId} initialCategory={categoryFilter} suggestions={suggestions} item={modal==="EDIT"?data.items.find(i=>String(i.id)===itemId):undefined} busy={busy} onClose={closeModal} onSave={async values=>{const item=modal==="EDIT"?data.items.find(i=>String(i.id)===itemId):undefined;if(modal==="EDIT"&&!item)return;if(await save(item?{action:"EDIT",itemId:item.id,...values,expectedName:item.name,expectedUnit:item.unit,expectedCategory:item.category,expectedMinimum:item.minimum,expectedEquivalence:item.gramsPerLiter}:{action:"CREATE",...values},item?"Insumo actualizado correctamente.":"Insumo creado correctamente.")){setRecipeDirty(false);setTab("STOCK");setModal(null);}}}/>:<InventoryMovementForm key={modal+"-"+itemId+"-"+(initialMovement??"default")} tab={modal} initialKind={initialMovement} items={data.items} itemId={itemId} onItemChange={setItemId} purchases={data.purchases.filter(p=>!p.movement?.voidedAt)} legacyExpenses={data.legacyExpenses} admin={data.admin} cashPaymentAvailable={data.cashPaymentAvailable} busy={busy||loading} save={save} refresh={load} embedded onSuccess={()=>setModal(null)}/>}
     </InventoryDialog>}
   </main>;
 }
