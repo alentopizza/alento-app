@@ -9,6 +9,7 @@ const ACTION_LABELS: Record<string, string> = {
   INVENTORY_PRODUCTION_RECIPE_SAVED: "Receta de preparación configurada",
   INVENTORY_BEVERAGE_ACTIVATED: "Descuento automático de bebida activado",
   INVENTORY_BEVERAGE_PAUSED: "Descuento automático de bebida pausado",
+  INVENTORY_MOVEMENT_VOIDED: "Movimiento de inventario anulado",
   INVENTORY_MOVEMENT_CREATED: "Movimiento de inventario registrado",
   INVENTORY_PURCHASE_CREATED: "Compra de inventario registrada",
   INVENTORY_PURCHASE_PAID: "Compra de inventario pagada",

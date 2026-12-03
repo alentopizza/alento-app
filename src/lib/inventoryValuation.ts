@@ -10,9 +10,9 @@ function valueFromLedger(basis:Basis|null,ledger:LedgerRow[],balance:Prisma.Deci
   return {...cost,basisAt:basis?.createdAt??null,basisId:basis?.id??null,lastMovementId:ledger.length?ledger[ledger.length-1].id:basis?.lastMovementId??null};
 }
 // La base de costo y el historial son la única fuente de verdad.
-export async function inventoryValuation(tx:Prisma.TransactionClient,itemId:number,balance:Prisma.Decimal){
+export async function inventoryValuation(tx:Prisma.TransactionClient,itemId:number,balance:Prisma.Decimal,beforeMovementId?:number){
   const basis=await tx.inventoryCostBasis.findFirst({where:{itemId},orderBy:{id:"desc"}});
-  const ledger=await tx.inventoryMovement.findMany({where:{itemId,...(basis?.lastMovementId!=null?{id:{gt:basis.lastMovementId}}:{})},orderBy:{id:"asc"},select:ledgerSelect});
+  const ledger=await tx.inventoryMovement.findMany({where:{itemId,id:{...(basis?.lastMovementId!=null?{gt:basis.lastMovementId}:{}),...(beforeMovementId!==undefined?{lt:beforeMovementId}:{})}},orderBy:{id:"asc"},select:ledgerSelect});
   return valueFromLedger(basis,ledger,balance);
 }
 // Lectura agrupada bajo el mismo snapshot del saldo. No se alteran movimientos.

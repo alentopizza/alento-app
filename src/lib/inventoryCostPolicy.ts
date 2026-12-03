@@ -44,7 +44,7 @@ export function calculateInventoryCost(basis:CostBasis|null,movements:Iterable<C
       if(!lots.length)sales.delete(m.orderId);
     }
     if(after<=BigInt(0)){avg=null;}
-    else if(m.kind==="PRODUCTION_REVERSAL"){avg=m.productionRestoreCost==null?null:scaled(m.productionRestoreCost,12);}
+    else if(m.kind==="PRODUCTION_REVERSAL"||m.kind==="MANUAL_REVERSAL"){avg=m.productionRestoreCost==null?null:scaled(m.productionRestoreCost,12);}
     else if((m.kind==="PURCHASE"||m.kind==="PRODUCTION_IN")&&delta>BigInt(0)){
       const value=m.kind==="PURCHASE"?m.purchaseAmount:m.productionAmount;
       const amount=value==null?BigInt(0):scaled(value,2)*BigInt(1000000)*INTERNAL;

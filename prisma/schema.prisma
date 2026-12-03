@@ -1068,6 +1068,10 @@ model InventoryMovement {
   productionBatch InventoryProductionBatch? @relation(fields: [productionBatchId], references: [id], onDelete: Restrict)
   productionCost Decimal? @db.Decimal(24, 2)
   productionRestoreCost Decimal? @db.Decimal(38, 12)
+  voidedAt DateTime?
+  reversalOfId Int? @unique
+  reversalOf InventoryMovement? @relation("ManualInventoryReversal", fields:[reversalOfId], references:[id], onDelete: Restrict)
+  reversal InventoryMovement? @relation("ManualInventoryReversal")
   @@index([productionBatchId])
   @@index([itemId, createdAt])
   @@index([orderId])

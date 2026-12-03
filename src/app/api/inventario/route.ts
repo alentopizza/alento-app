@@ -49,10 +49,10 @@ export async function GET(request:NextRequest) {
   const admin = staff.roles.includes("ADMIN");
   const [stock,purchases,movements,legacyExpenses,pendingPurchases,beverages,recipes,pizzaRecipes] = await Promise.all([
     readStock(request.nextUrl.searchParams.get("valuation")==="1"),
-    prisma.inventoryPurchase.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
+    prisma.inventoryPurchase.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}},movement:{select:{voidedAt:true}}}}),
     prisma.inventoryMovement.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
     admin ? prisma.cashExpense.findMany({where:{source:"MANUAL",category:{in:["Insumos","Otros"]},inventoryPurchase:{is:null}},take:100,orderBy:{occurredAt:"desc"},select:{id:true,amount:true,category:true,subcategory:true,note:true,occurredAt:true}}) : Promise.resolve([]),
-    prisma.inventoryPurchase.findMany({where:{paidAt:null},orderBy:{id:"asc"},include:{item:{select:{name:true,unit:true}}}}),
+    prisma.inventoryPurchase.findMany({where:{paidAt:null,movement:{voidedAt:null}},orderBy:{id:"asc"},include:{item:{select:{name:true,unit:true}}}}),
     prisma.product.findMany({where:{OR:[{type:"STANDARD",category:{slug:"bebidas"},active:true},{inventoryBeverageLink:{isNot:null}}]},orderBy:{name:"asc"},select:{id:true,name:true,active:true,inventoryBeverageLink:{select:{itemId:true,active:true,activatedAt:true}}}}),
     prisma.inventoryProductionRecipe.findMany({select:{config:true}}),
     prisma.inventoryPizzaRecipe.findMany({select:{lines:true}}),
@@ -61,7 +61,7 @@ export async function GET(request:NextRequest) {
   for(const r of recipes){const c=r.config as {inputs?:{itemId:number}[];outputs?:{itemId:number}[]};for(const x of c.inputs??[])recipeRefs.add(x.itemId);for(const x of c.outputs??[]){recipeRefs.add(x.itemId);outputRefs.add(x.itemId);}}
   for(const r of pizzaRecipes)for(const line of r.lines as {itemId:number}[])recipeRefs.add(line.itemId);
   const editableItems=stock.items.map(({_count,beverageLink,...i})=>({...i,canChangeUnit:inventoryStructureEditable(Number(i.balance),Boolean(_count.movements||_count.purchases||_count.costBases),Boolean(beverageLink||recipeRefs.has(i.id))),canRename:!outputRefs.has(i.id),...(stock.values?{valuation:stock.values.get(i.id)}:{})}));
-  const pending = await prisma.inventoryPurchase.aggregate({where:{paidAt:null},_sum:{amount:true}});
+  const pending = await prisma.inventoryPurchase.aggregate({where:{paidAt:null,movement:{voidedAt:null}},_sum:{amount:true}});
   let cashPaymentAvailable = true;
   try { await assertCashDateEditable(new Date()); }
   catch (e) {
@@ -170,8 +170,9 @@ export async function POST(request: NextRequest) {
       if (!Number.isInteger(id)||id<=0) return fail("Compra inválida.");
       await prisma.$transaction(async tx=>{
         await tx.$queryRaw`SELECT id FROM "InventoryPurchase" WHERE id = ${id} FOR UPDATE`;
-        const purchase=await tx.inventoryPurchase.findUnique({where:{id},include:{item:true}});
+        const purchase=await tx.inventoryPurchase.findUnique({where:{id},include:{item:true,movement:{select:{voidedAt:true}}}});
         if (!purchase) throw new InputError("Compra no encontrada.");
+        if(purchase.movement.voidedAt)throw new InputError("Esta compra fue anulada.");
         if (purchase.paidAt) return;
         const payment=await cashPayment(tx,staff,Number(purchase.amount),purchase.item.name,id,clean(body.method));
         await tx.inventoryPurchase.update({where:{id},data:payment});
