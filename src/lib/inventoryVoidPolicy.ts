@@ -4,7 +4,7 @@ export type VoidCandidate={id:number;kind:string;note:string;createdAt:Date;void
 export type OpenSession={id:number;openedAt:Date};
 export function voidBlock(m:VoidCandidate,latestId:number|null,session:OpenSession|null,now:Date,basis:{lastMovementId:number|null;createdAt:Date}|null){
  if(m.voidedAt)return "Movimiento ya anulado.";
- if(!["PURCHASE","COUNT","OUT"].includes(m.kind)||m.orderId!==null||m.productionBatchId!==null||m.reversalOfId!==null||m.note===ACTIVATION_NOTE)return "Este movimiento se corrige desde su operación de origen.";
+ if(!["PURCHASE","COUNT","OUT","INITIAL"].includes(m.kind)||m.orderId!==null||m.productionBatchId!==null||m.reversalOfId!==null||m.note===ACTIVATION_NOTE)return "Este movimiento se corrige desde su operación de origen.";
  if(bogotaDate(m.createdAt)!==bogotaDate(now)||m.createdAt>now)return "Solo se pueden anular movimientos del día actual.";
  if(!session||m.createdAt<session.openedAt)return "El movimiento debe pertenecer a la sesión de Caja abierta.";
  if(m.id!==latestId)return "Hay movimientos posteriores en esta referencia.";

@@ -1,12 +1,12 @@
 import type { Prisma } from "@prisma/client";
 import { calculateInventoryCost } from "./inventoryCostPolicy";
 
-const ledgerSelect={id:true,kind:true,quantity:true,balanceAfter:true,orderId:true,productionCost:true,productionRestoreCost:true,purchase:{select:{amount:true}}} satisfies Prisma.InventoryMovementSelect;
+const ledgerSelect={id:true,kind:true,quantity:true,balanceAfter:true,orderId:true,initialUnitCost:true,productionCost:true,productionRestoreCost:true,purchase:{select:{amount:true}}} satisfies Prisma.InventoryMovementSelect;
 type LedgerRow=Prisma.InventoryMovementGetPayload<{select:typeof ledgerSelect}>;
 type Basis=Prisma.InventoryCostBasisGetPayload<{select:{id:true;itemId:true;lastMovementId:true;balance:true;unitCost:true;createdAt:true}}>;
 type StockItem={id:number;balance:Prisma.Decimal};
 function valueFromLedger(basis:Basis|null,ledger:LedgerRow[],balance:Prisma.Decimal){
-  const cost=calculateInventoryCost(basis?{balance:basis.balance.toFixed(3),unitCost:basis.unitCost.toFixed(8)}:null,ledger.map(m=>({kind:m.kind,quantity:m.quantity.toFixed(3),balanceAfter:m.balanceAfter.toFixed(3),orderId:m.orderId,purchaseAmount:m.purchase?.amount.toFixed(2)??null,productionAmount:m.productionCost?.toFixed(2)??null,productionRestoreCost:m.productionRestoreCost?.toFixed(12)??null})),balance.toFixed(3));
+  const cost=calculateInventoryCost(basis?{balance:basis.balance.toFixed(3),unitCost:basis.unitCost.toFixed(8)}:null,ledger.map(m=>({kind:m.kind,quantity:m.quantity.toFixed(3),balanceAfter:m.balanceAfter.toFixed(3),orderId:m.orderId,initialUnitCost:m.initialUnitCost?.toFixed(8)??null,purchaseAmount:m.purchase?.amount.toFixed(2)??null,productionAmount:m.productionCost?.toFixed(2)??null,productionRestoreCost:m.productionRestoreCost?.toFixed(12)??null})),balance.toFixed(3));
   return {...cost,basisAt:basis?.createdAt??null,basisId:basis?.id??null,lastMovementId:ledger.length?ledger[ledger.length-1].id:basis?.lastMovementId??null};
 }
 // La base de costo y el historial son la única fuente de verdad.

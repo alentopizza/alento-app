@@ -53,7 +53,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{id:strin
         return {item,summary,view,page,take,total:await tx.inventoryPurchase.count({where:purchaseWhere}),rows:rows.map(p=>({...p,unitCost:p.quantity.gt(0)?p.amount.dividedBy(p.quantity).toDecimalPlaces(12).toString():null}))};
       }
       const where={...movementWhere,...(kind?{kind}:{})};
-      const rows=await tx.inventoryMovement.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],skip,take,select:{id:true,kind:true,quantity:true,balanceAfter:true,note:true,actorName:true,orderId:true,createdAt:true,productionBatchId:true,productionCost:true,voidedAt:true,reversalOfId:true,purchase:{select:{id:true,amount:true,quantity:true,invoice:true,supplier:true,paidAt:true,paymentMethod:true,cashExpense:{select:{source:true,occurredAt:true}}}}}});
+      const rows=await tx.inventoryMovement.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],skip,take,select:{id:true,kind:true,quantity:true,balanceAfter:true,note:true,actorName:true,orderId:true,createdAt:true,productionBatchId:true,initialUnitCost:true,productionCost:true,voidedAt:true,reversalOfId:true,purchase:{select:{id:true,amount:true,quantity:true,invoice:true,supplier:true,paidAt:true,paymentMethod:true,cashExpense:{select:{source:true,occurredAt:true}}}}}});
       const total=await tx.inventoryMovement.count({where});
       const now=new Date();
       const [session,latest,basis]=await Promise.all([

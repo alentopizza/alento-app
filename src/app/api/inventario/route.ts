@@ -6,6 +6,7 @@ import { requireStaffSession } from "@/lib/auth";
 import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
 import { assertCashDateEditable, CASH_DATE_CLOSED_ERROR, CASH_SESSION_REQUIRED_ERROR, CASH_MOVEMENT_BEFORE_OPEN_ERROR } from "@/lib/cashRegisterLock";
 import { reportOperationalIncident } from "@/lib/observability";
+import { parseInitialCost } from "@/lib/inventoryCostPolicy";
 import { inventoryValuations } from "@/lib/inventoryValuation";
 import { stockFinancialSummary } from "@/lib/inventoryStockSummary";
 import { inventoryCategoryOptions,reclassifyRecipeLines,type RecipeLine } from "@/lib/inventoryPizzaRecipePolicy";
@@ -196,8 +197,8 @@ export async function POST(request: NextRequest) {
       });
       return NextResponse.json({ok:true});
     }
-    if (!["PURCHASE","COUNT","OUT"].includes(action)) return fail("Acción inválida.");
-    if (action==="COUNT"&&!admin) return fail("Solo administración puede ajustar conteos.",403);
+    if (!["PURCHASE","COUNT","OUT","INITIAL"].includes(action)) return fail("Acción inválida.");
+    if ((action==="COUNT"||action==="INITIAL")&&!admin) return fail("Solo administración puede ajustar conteos.",403);
     const itemId=Number(body.itemId),requestKey=clean(body.requestKey,100);
     if (!Number.isInteger(itemId)||itemId<=0||!/^[-a-zA-Z0-9]{16,100}$/.test(requestKey)) return fail("Referencia inválida.");
     const requestHash = createHash("sha256").update(JSON.stringify(body)).digest("hex");
@@ -214,10 +215,13 @@ export async function POST(request: NextRequest) {
       if(action==="PURCHASE"&&item.category==="Preparaciones")throw new InputError("Las preparaciones ingresan mediante lotes de producción, no compras.");
       const quantity=check(()=>stockQuantity(body.quantity,item.unit,action==="COUNT"));
       const {delta,after}=check(()=>stockDelta(action,Number(item.balance),quantity));
-      const note=clean(body.note,500);
+      const initialUnitCost=action==="INITIAL"?check(()=>parseInitialCost(body.unitCost)):null;
+      if(action==="INITIAL"&&(body.expectedUnit!==item.unit||String(body.expectedBalance)!==item.balance.toString()))throw new InputError("El saldo o la unidad cambió. Actualiza antes de registrar.");
+      if(action==="INITIAL"&&item.category==="Preparaciones")throw new InputError("Las preparaciones ingresan mediante lotes de producción.");
+      const note=action==="INITIAL"?("Saldo inicial · "+clean(body.note,470)):clean(body.note,500);
       if (action!=="PURCHASE"&&!note) throw new InputError("Escribe el motivo del movimiento.");
       await tx.inventoryItem.update({where:{id:itemId},data:{balance:after}});
-      const movement=await tx.inventoryMovement.create({data:{requestKey,requestHash,itemId,kind:action,quantity:delta,balanceAfter:after,note:note||"Recepción de compra",actorId:staff.userId,actorName:staff.name}});
+      const movement=await tx.inventoryMovement.create({data:{requestKey,requestHash,itemId,kind:action,quantity:delta,balanceAfter:after,initialUnitCost,note:note||"Recepción de compra",actorId:staff.userId,actorName:staff.name}});
       if(action==="PURCHASE"){
         const amount=check(()=>purchaseAmount(body.amount));
         const supplier=purchaseOptionalText(body.supplier,160),condition=purchaseOptionalText(body.condition,300),invoice=clean(body.invoice);

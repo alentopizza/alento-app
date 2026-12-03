@@ -1,6 +1,6 @@
 // Cantidades en milésimas y cálculo de costo con doce decimales de COP; base inicial de ocho decimales.
 export type CostBasis = {balance:string;unitCost:string};
-export type CostMovement = {kind:string;quantity:string;balanceAfter:string;orderId:number|null;purchaseAmount:string|null;productionAmount?:string|null;productionRestoreCost?:string|null};
+export type CostMovement = {kind:string;quantity:string;balanceAfter:string;orderId:number|null;purchaseAmount:string|null;initialUnitCost?:string|null;productionAmount?:string|null;productionRestoreCost?:string|null};
 const Q=BigInt(1000), C=BigInt(100000000), INTERNAL=BigInt(10000);
 function scaled(value:string,places:number):bigint {
   const match=/^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
@@ -45,6 +45,12 @@ export function calculateInventoryCost(basis:CostBasis|null,movements:Iterable<C
     }
     if(after<=BigInt(0)){avg=null;}
     else if(m.kind==="PRODUCTION_REVERSAL"||m.kind==="MANUAL_REVERSAL"){avg=m.productionRestoreCost==null?null:scaled(m.productionRestoreCost,12);}
+    else if(m.kind==="INITIAL"&&delta>BigInt(0)){
+      const incoming=m.initialUnitCost==null?null:scaled(m.initialUnitCost,8)*INTERNAL;
+      if(incoming===null||incoming<=BigInt(0))avg=null;
+      else if(before<=BigInt(0))avg=incoming;
+      else if(avg!==null)avg=div(before*avg+delta*incoming,after);
+    }
     else if((m.kind==="PURCHASE"||m.kind==="PRODUCTION_IN")&&delta>BigInt(0)){
       const value=m.kind==="PURCHASE"?m.purchaseAmount:m.productionAmount;
       const amount=value==null?BigInt(0):scaled(value,2)*BigInt(1000000)*INTERNAL;

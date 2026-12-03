@@ -1,5 +1,5 @@
 export const TRACE_PAGE_SIZE = 25;
-export const TRACE_KINDS = ["PURCHASE","OUT","COUNT","SALE","SALE_RETURN","PRODUCTION_IN","PRODUCTION_OUT","PRODUCTION_REVERSAL","MANUAL_REVERSAL"] as const;
+export const TRACE_KINDS = ["PURCHASE","INITIAL","OUT","COUNT","SALE","SALE_RETURN","PRODUCTION_IN","PRODUCTION_OUT","PRODUCTION_REVERSAL","MANUAL_REVERSAL"] as const;
 export type TraceKind = typeof TRACE_KINDS[number];
 export type TraceView = "MOVEMENTS"|"PURCHASES";
 export function traceDate(value:string|null){

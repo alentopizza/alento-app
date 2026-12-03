@@ -8,7 +8,7 @@ import { TRACE_KINDS, type TraceView } from "@/lib/inventoryTracePolicy";
 type Item={id:number;name:string;category:string;unit:string;balance:string;minimum:string};
 type DetailItem=Item&{beverageLink:{active:boolean;activatedAt:string}|null};
 type Summary={boughtQuantity:string;boughtAmount:string;purchaseCount:number;paidAmount:string;pendingAmount:string;salesOut:string;salesReturned:string;manualOut:string;averageCost:string|null;inventoryValue:string|null;basisId:number|null;lastMovementId:number|null;canSetCost:boolean};
-type Movement={voidedAt:string|null;reversalOfId:number|null;canVoid:boolean;voidBlock:string|null;id:number;kind:string;quantity:string;balanceAfter:string;note:string;actorName:string;orderId:number|null;createdAt:string;productionBatchId:number|null;productionCost:string|null;purchase:{id:number;amount:string;quantity:string;invoice:string|null;supplier:string;paidAt:string|null;paymentMethod:string|null;cashExpense:{source:string;occurredAt:string}|null}|null};
+type Movement={voidedAt:string|null;reversalOfId:number|null;canVoid:boolean;voidBlock:string|null;id:number;kind:string;quantity:string;balanceAfter:string;note:string;actorName:string;orderId:number|null;createdAt:string;productionBatchId:number|null;productionCost:string|null;initialUnitCost:string|null;purchase:{id:number;amount:string;quantity:string;invoice:string|null;supplier:string;paidAt:string|null;paymentMethod:string|null;cashExpense:{source:string;occurredAt:string}|null}|null};
 type Purchase={movement:{voidedAt:string|null};id:number;quantity:string;amount:string;unitCost:string|null;packages:number|null;supplier:string;condition:string;invoice:string|null;expiresAt:string|null;receivedAt:string;paidAt:string|null;paymentMethod:string|null;cashExpenseId:number|null};
 type TraceResult={item:DetailItem;summary:Summary;page:number;take:number;total:number}&({view:"MOVEMENTS";rows:Movement[]}|{view:"PURCHASES";rows:Purchase[]});
 type ResponseState={key:string;data?:TraceResult;error?:string};
@@ -28,6 +28,7 @@ const header="px-3 py-2.5 text-left alento-ui-label uppercase text-neutral-600";
 const movementInfo:Record<string,{label:string;tone:string}>={
   PURCHASE:{label:"Compra",tone:"bg-emerald-50 text-emerald-800"},
   OUT:{label:"Salida manual",tone:"bg-red-50 text-red-800"},
+  INITIAL:{label:"Saldo inicial",tone:"bg-emerald-50 text-emerald-800"},
   COUNT:{label:"Conteo físico",tone:"bg-amber-50 text-amber-900"},
   SALE:{label:"Venta automática",tone:"bg-amber-50 text-amber-900"},
   SALE_RETURN:{label:"Reintegro",tone:"bg-sky-50 text-sky-800"},
@@ -59,9 +60,9 @@ function MovementRows({rows,u,onVoid}:{rows:Movement[];u:string;onVoid:(m:Moveme
       <td className={cell}><Tag tone={m.voidedAt?"bg-neutral-200 text-neutral-700":meta.tone}>{m.voidedAt?"Anulado":m.kind==="COUNT"&&m.note==="Conteo inicial para activar descuento automático"?"Conteo de activación":meta.label}</Tag></td>
       <td className={cell}><div className="max-w-sm break-words"><p>{m.kind==="COUNT"&&m.note==="Conteo inicial para activar descuento automático"?"Registro de existencias para activar descuento automático":m.note||"Sin observación"}</p>{m.orderId!=null&&<p className="mt-1 alento-ui-label text-neutral-500">Pedido interno #{m.orderId}</p>}{m.purchase&&<p className="mt-1 alento-ui-label text-neutral-500">Compra #{m.purchase.id}{m.purchase.invoice?" · Factura "+m.purchase.invoice:""}{m.purchase.supplier?" · "+m.purchase.supplier:""}</p>}</div></td>
       <td className={cell}><span className={"alento-ui-status tabular-nums "+(Number(m.quantity)<0?"text-red-700":Number(m.quantity)>0?"text-emerald-700":"text-neutral-700")}>{signed(m.quantity,u)}</span></td>
-      <td className={cell}>{m.purchase?money(m.purchase.amount):m.productionBatchId!=null?m.productionCost!=null?money(m.productionCost):"COSTO PENDIENTE":"—"}</td>
+      <td className={cell}>{m.purchase?money(m.purchase.amount):m.initialUnitCost!=null?costMoney(m.initialUnitCost)+" / "+u:m.productionBatchId!=null?m.productionCost!=null?money(m.productionCost):"COSTO PENDIENTE":"—"}</td>
       <td className={cell}><span className={"inline-block rounded-lg bg-neutral-100 px-2 py-1 alento-ui-status tabular-nums "+(Number(m.balanceAfter)<0?"text-red-700":"text-neutral-900")}>{quantity(m.balanceAfter,u)}</span></td>
-      <td className={cell}>{m.canVoid?<button type="button" className={action+" !text-red-700 !border-red-200 uppercase"} onClick={()=>onVoid(m)}><Undo2 size={15}/>Anular</button>:<span title={m.voidBlock??undefined} className="text-neutral-500">{m.voidedAt?"Anulado":m.voidBlock&&["PURCHASE","COUNT","OUT"].includes(m.kind)?"Bloqueado":"—"}</span>}</td>
+      <td className={cell}>{m.canVoid?<button type="button" className={action+" !text-red-700 !border-red-200 uppercase"} onClick={()=>onVoid(m)}><Undo2 size={15}/>Anular</button>:<span title={m.voidBlock??undefined} className="text-neutral-500">{m.voidedAt?"Anulado":m.voidBlock&&["PURCHASE","COUNT","OUT","INITIAL"].includes(m.kind)?"Bloqueado":"—"}</span>}</td>
     </tr>;
   })}</Table>;
 }

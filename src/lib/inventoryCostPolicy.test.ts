@@ -52,3 +52,12 @@ describe("anulación de inventario",()=>{
   expect(c(null,[m("PURCHASE","1","1","5000"),{...m("MANUAL_REVERSAL","-1","0"),productionRestoreCost:null}],"0").inventoryValue).toBe("0.00");
  });
 });
+
+ describe("saldo inicial con costo propio",()=>{
+  it("pondera existencias anteriores sin compra",()=>{
+   expect(c(null,[m("PURCHASE","500","500","13300"),{...m("INITIAL","300","800"),initialUnitCost:"26.6"}],"800").inventoryValue).toBe("21280.00");
+   expect(c(basis,[{...m("INITIAL","3","10"),initialUnitCost:"7000"}],"10").averageCost).toBe("5600.000000000000");
+   expect(c(null,[{...m("INITIAL","2","2"),initialUnitCost:"0.005"}],"2").inventoryValue).toBe("0.01");
+   expect(c(null,[m("COUNT","5","5"),{...m("INITIAL","2","7"),initialUnitCost:"10"}],"7").inventoryValue).toBeNull();
+  });
+ });

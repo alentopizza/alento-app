@@ -1066,6 +1066,7 @@ model InventoryMovement {
   purchase InventoryPurchase?
   productionBatchId Int?
   productionBatch InventoryProductionBatch? @relation(fields: [productionBatchId], references: [id], onDelete: Restrict)
+  initialUnitCost Decimal? @db.Decimal(18, 8)
   productionCost Decimal? @db.Decimal(24, 2)
   productionRestoreCost Decimal? @db.Decimal(38, 12)
   voidedAt DateTime?

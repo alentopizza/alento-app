@@ -5,7 +5,8 @@ import { useState, type FormEvent } from "react";
 import { ClipboardCheck, Minus, Plus, ReceiptText, Wallet, ChevronDown } from "lucide-react";
 import { INVENTORY_PAYMENT_METHODS, INVENTORY_UNSPECIFIED, stockQuantity, stockDelta, purchaseAmount } from "@/lib/inventoryPolicy";
 
-type Item={id:number;name:string;unit:string;category:string;balance:string};
+import { parseInitialCost } from "@/lib/inventoryCostPolicy";
+type Item={id:number;name:string;unit:string;category:string;balance:string;valuation?:{averageCost:string|null;inventoryValue:string|null}};
 type Purchase={supplier:string;paymentMethod:string|null;paidAt:string|null};
 type Expense={id:number;amount:string;category:string;subcategory:string|null;note:string|null;occurredAt:string};
 type MovementKind="COUNT"|"OUT";
@@ -22,7 +23,7 @@ const chosen=(on:boolean)=>neutral+(on?" !border-[#e7b800] !bg-[#fff4bc] text-ne
 const money=(n:number)=>n.toLocaleString("es-CO",{style:"currency",currency:"COP",maximumFractionDigits:0});
 const qty=(n:number)=>n.toLocaleString("es-CO",{maximumFractionDigits:3});
 const signed=(n:number)=>(n>0?"+":"")+qty(n);
-const countReasons=["Diferencia en conteo físico","Saldo inicial","Otro"];
+const countReasons=["Diferencia en conteo físico","Otro"];
 const outReasons=["Producto dañado","Consumo interno","Cortesía","Otro"];
 const validMethods:readonly string[]=INVENTORY_PAYMENT_METHODS;
 
@@ -32,7 +33,10 @@ function recentMethod(purchases:Purchase[]){
 }
 
 export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange,purchases,legacyExpenses,admin,cashPaymentAvailable,busy,save,refresh,embedded=false,onSuccess}:Props){
-  const purchase=tab==="PURCHASE";
+  const [income,setIncome]=useState<"PURCHASE"|"INITIAL"|"COUNT">("PURCHASE");
+  const [initialCost,setInitialCost]=useState("");
+  const purchase=tab==="PURCHASE"&&income==="PURCHASE";
+  const initial=tab==="PURCHASE"&&income==="INITIAL";
   const [kind,setKind]=useState<MovementKind>(admin?(initialKind??"COUNT"):"OUT");
   const [quantity,setQuantity]=useState("");
   const [amount,setAmount]=useState("");
@@ -42,7 +46,9 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
   const [details,setDetails]=useState(false);
   const [localError,setLocalError]=useState("");
   const item=items.find(i=>String(i.id)===itemId);
-  const action=purchase?"PURCHASE":kind;
+  const action=tab==="PURCHASE"?income:kind;
+  let validInitialCost:string|null=null;
+  try{if(initial)validInitialCost=parseInitialCost(initialCost.replace(",","."));}catch{}
   const mode=payment==="CREDIT"?"CREDIT":payment==="LEGACY"?"LEGACY":"CASH";
   const legacy=legacyExpenses.find(e=>String(e.id)===expenseId);
   const totalText=mode==="LEGACY"?(legacy?.amount??""):amount;
@@ -67,14 +73,15 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
   }
   async function submit(e:FormEvent<HTMLFormElement>){
     e.preventDefault();setLocalError("");
-    if(busy||!item||entered===null||!projection)return;
+    if(busy||!item||entered===null||!projection||(initial&&item.category==="Preparaciones"))return;
     const form=e.currentTarget;
     const values=Object.fromEntries(new FormData(form));
     if(purchase&&(total===null||unavailable||(mode==="LEGACY"&&!legacy)))return;
     const extra=String(values.note??"").trim();
-    if(!purchase&&(!reason||(reason==="Otro"&&!extra))){setLocalError("Selecciona el motivo del movimiento o escribe uno.");return;}
-    const note=purchase?extra:reason==="Otro"?extra:[reason,extra].filter(Boolean).join(" · ").slice(0,500);
-    const confirmation=purchase
+    if(!purchase&&!initial&&(!reason||(reason==="Otro"&&!extra))){setLocalError("Selecciona el motivo del movimiento o escribe uno.");return;}
+    const note=purchase||initial?extra:reason==="Otro"?extra:[reason,extra].filter(Boolean).join(" · ").slice(0,500);
+    if(initial&&!validInitialCost)return;
+    const confirmation=initial?"Se incorporará el saldo anterior sin compra ni salida de Caja. ¿Confirmar?":purchase
       ? mode==="CASH"?"Se agregarán "+qty(entered)+" "+unitLabel+" y se registrará una salida de "+money(total!)+" en Caja. ¿Confirmar?"
         : mode==="LEGACY"?"Se vinculará el gasto histórico sin descontar dinero otra vez. Registra solo existencias no contabilizadas previamente. ¿Confirmar?"
         :"Se agregará la mercancía y quedará pendiente de pago. No habrá salida de Caja ahora. ¿Confirmar?"
@@ -82,8 +89,8 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
     if(!window.confirm(confirmation))return;
     const payload=purchase
       ? {action,itemId,expectedUnit:unit,quantity:entered,amount:total,mode,method:mode==="CASH"?payment:"",expenseId:mode==="LEGACY"?expenseId:"",supplier:String(values.supplier??""),condition:String(values.condition??""),packages:String(values.packages??""),invoice:String(values.invoice??""),expiresAt:String(values.expiresAt??""),note}
-      : {action,itemId,expectedUnit:unit,quantity:entered,note};
-    if(await save(payload,purchase?"Compra registrada correctamente.": "Movimiento registrado correctamente.")){
+      : {action,itemId,expectedUnit:unit,quantity:entered,note,...(initial?{unitCost:validInitialCost,expectedBalance:item.balance}:{})};
+    if(await save(payload,initial?"Saldo inicial registrado correctamente.":purchase?"Compra registrada correctamente.": "Movimiento registrado correctamente.")){
       form.reset();setQuantity("");setAmount("");setExpenseId("");setReason("");setDetails(false);
       if(purchase&&mode!=="CASH")setPayment(recentMethod(purchases));
       onSuccess?.();
@@ -92,19 +99,20 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
   return <section className={embedded?"min-w-0":"rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5"}>
     {!embedded&&<div className="flex items-center gap-3">
       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-neutral-950 text-[#ffcc00]">{purchase?<ReceiptText size={22}/>:<ClipboardCheck size={22}/>}</div>
-      <div><h2 className="alento-ui-title">{purchase?"Registrar compra":"Conteos y salidas"}</h2><p className="alento-ui-body text-neutral-600">{purchase?"Recibe mercancía y registra su pago en una sola operación.":"Compara existencias o registra un retiro con su motivo."}</p></div>
+      <div><h2 className="alento-ui-title">{tab==="PURCHASE"?"Registrar ingreso":"Conteos y salidas"}</h2><p className="alento-ui-body text-neutral-600">{purchase?"Recibe mercancía y registra su pago en una sola operación.":"Compara existencias o registra un retiro con su motivo."}</p></div>
     </div>}
     <form onSubmit={submit} className={(embedded?"":"mt-5 ")+"grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,0.55fr)]"}>
       <fieldset disabled={busy} className="min-w-0 space-y-3">
-        {!purchase&&<div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de movimiento">
+        {tab==="PURCHASE"&&admin&&<div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de ingreso">{(["PURCHASE","INITIAL","COUNT"] as const).map(k=><button key={k} type="button" className={chosen(income===k)} aria-pressed={income===k} onClick={()=>{setIncome(k);setQuantity("");setReason("");setInitialCost("");setLocalError("");}}>{k==="PURCHASE"?"Compra":k==="INITIAL"?"Saldo inicial":"Ajuste"}</button>)}</div>}
+        {tab==="COUNT"&&<div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de movimiento">
           {admin&&<button type="button" disabled={busy} className={chosen(kind==="COUNT")} aria-pressed={kind==="COUNT"} onClick={()=>changeKind("COUNT")}>Conteo físico</button>}
           <button type="button" disabled={busy} className={chosen(kind==="OUT")} aria-pressed={kind==="OUT"} onClick={()=>changeKind("OUT")}>Salida manual</button>
         </div>}
-        <div><span className={label+" uppercase"}>Producto o insumo</span><InventoryItemPicker items={items.filter(i=>!purchase||i.category!=="Preparaciones")} disabled={busy} value={itemId} onChange={onItemChange}/></div>
+        <div><span className={label+" uppercase"}>Producto o insumo</span><InventoryItemPicker items={items.filter(i=>(!purchase&&!initial)||i.category!=="Preparaciones")} disabled={busy} value={itemId} onChange={onItemChange}/></div>
         {item&&<p className="alento-ui-body text-neutral-500">Existencia registrada: <strong className="text-neutral-950">{qty(Number(item.balance))} {unitLabel}</strong></p>}
         <div className={"grid gap-4 "+(purchase?"sm:grid-cols-2":"")}>
           <div className="min-w-0">
-            <label htmlFor="inventory-quantity" className={label}>{purchase?"Cantidad recibida":action==="COUNT"?"Cantidad física contada":"Cantidad a retirar"} ({unitLabel})</label>
+            <label htmlFor="inventory-quantity" className={label}>{initial?"Cantidad anterior a incorporar":purchase?"Cantidad recibida":action==="COUNT"?"Cantidad física contada":"Cantidad a retirar"} ({unitLabel})</label>
             <div className="flex min-w-0 items-center gap-2">
               {isUnit&&<button className={neutral+" min-w-11"} type="button" aria-label="Restar una unidad" disabled={busy||!item} onClick={()=>bump(-1)}><Minus size={18}/></button>}
               <input id="inventory-quantity" className={field+" text-center"} required type="number" inputMode={isUnit?"numeric":"decimal"} step={isUnit?1:0.001} min={min} max={1e9} placeholder="0" disabled={busy||!item} value={quantity} onChange={e=>setQuantity(e.target.value)}/>
@@ -138,7 +146,8 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
             </div>
           </div>
         </>}
-        {!purchase&&<div>
+        {initial&&<><label className="block"><span className={label}>Costo por {unit} (COP)</span><input className={field} required inputMode="decimal" value={initialCost} onChange={e=>setInitialCost(e.target.value)} placeholder="Costo original"/></label><label className="block"><span className={label}>Observaciones</span><textarea className={field} name="note" maxLength={470} placeholder="Existencias anteriores a la implementación"/></label></>}
+        {!purchase&&!initial&&<div>
           <p className={label}>Motivo del movimiento</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Motivo">{reasons.map(r=><button type="button" key={r} disabled={busy} className={chosen(reason===r)} aria-pressed={reason===r} onClick={()=>setReason(r)}>{r}</button>)}</div>
           <label className="mt-3 block"><span className={label}>{reason==="Otro"?"Escribe el motivo":"Observación adicional (opcional)"}</span><textarea key={kind} name="note" className={field} required={reason==="Otro"} maxLength={reason==="Otro"?500:450}/></label>
@@ -148,16 +157,17 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
         {item&&entered!==null&&!projection&&<p role="alert" className="alento-ui-body text-red-700">No hay existencias suficientes para esta salida.</p>}
       </fieldset>
       <aside className="min-w-0 self-start rounded-2xl border border-neutral-200 bg-neutral-50 p-4">
-        <div className="flex items-center gap-2"><Wallet size={20}/><h3 className="alento-ui-title">{purchase?"Resumen de compra":"Resumen del movimiento"}</h3></div>
+        <div className="flex items-center gap-2"><Wallet size={20}/><h3 className="alento-ui-title">{initial?"Resumen de saldo inicial":purchase?"Resumen de compra":"Resumen del movimiento"}</h3></div>
         <div className="mt-3 space-y-3">
-          <div><p className={label}>{purchase?"Entrada a inventario":action==="COUNT"?"Diferencia de conteo":"Salida de inventario"}</p><p className={"text-2xl font-extrabold tabular-nums "+(projection&&projection.delta<0?"text-red-700":projection&&projection.delta>0?"text-emerald-700":"text-neutral-900")}>{projection?signed(projection.delta)+" "+unitLabel:"—"}</p></div>
+          <div><p className={label}>{initial?"Saldo anterior":purchase?"Entrada a inventario":action==="COUNT"?"Diferencia de conteo":"Salida de inventario"}</p><p className={"text-2xl font-extrabold tabular-nums "+(projection&&projection.delta<0?"text-red-700":projection&&projection.delta>0?"text-emerald-700":"text-neutral-900")}>{projection?signed(projection.delta)+" "+unitLabel:"—"}</p></div>
           <div className="flex items-center justify-between gap-2"><span className="alento-ui-body text-neutral-600">Existencia actual</span><strong className="alento-ui-status tabular-nums">{item?qty(Number(item.balance)):"—"}</strong></div>
-          <div className="flex items-center justify-between gap-2"><span className="alento-ui-body text-neutral-600">Existencia estimada</span><strong className="alento-ui-status tabular-nums">{projection?qty(projection.after):"—"}</strong></div>
+          <div className="flex items-center justify-between gap-2"><span className="alento-ui-body text-neutral-600">Nueva existencia</span><strong className="alento-ui-status tabular-nums">{projection?qty(projection.after):"—"}</strong></div>
+          {initial&&<div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><p className={label}>Valor estimado en inventario</p><p className="alento-ui-title text-emerald-800">{item&&projection&&validInitialCost&&entered!==null?(projection.after<=0?"Sin saldo positivo":Number(item.balance)<=0?money(projection.after*Number(validInitialCost)):item.valuation?.averageCost!=null?money(Number(item.balance)*Number(item.valuation.averageCost)+entered*Number(validInitialCost)):"Costo pendiente"):"—"}</p><p className="mt-2 alento-ui-body text-neutral-700">No genera compra ni movimiento de Caja.</p></div>}
           {purchase&&<>
             <div className="flex items-center justify-between gap-2"><span className="alento-ui-body text-neutral-600">Costo por {unit}</span><strong className="alento-ui-status tabular-nums">{total!==null&&entered!==null&&entered>0?money(total/entered):"—"}</strong></div>
             <div className="border-t border-neutral-200 pt-4"><p className={label}>{mode==="CREDIT"?"Saldo por pagar":mode==="LEGACY"?"Gasto ya registrado":"Salida de Caja"}</p><p className="text-2xl font-extrabold tabular-nums">{total===null?"—":money(total)}</p><p className="mt-1 alento-ui-body text-neutral-500">{mode==="CASH"?payment:"Sin nueva salida de Caja"}</p></div>
           </>}
-          <button type="submit" disabled={busy||!item||entered===null||!projection||(purchase&&(total===null||unavailable||(mode==="LEGACY"&&!legacy)))||(!purchase&&!reason)} className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[var(--brand-red)] px-4 py-2 alento-ui-control font-bold text-white disabled:opacity-50">{busy?"Procesando…":purchase?"Registrar compra":action==="COUNT"?"Confirmar conteo":"Registrar salida"}</button>
+          <button type="submit" disabled={busy||!item||entered===null||!projection||(purchase&&(total===null||unavailable||(mode==="LEGACY"&&!legacy)))||(initial&&!validInitialCost)||(!purchase&&!initial&&!reason)} className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-[var(--brand-red)] px-4 py-2 alento-ui-control font-bold text-white disabled:opacity-50">{busy?"Procesando…":initial?"Registrar saldo inicial":purchase?"Registrar compra":action==="COUNT"?"Confirmar conteo":"Registrar salida"}</button>
           <p className="text-center alento-ui-label text-neutral-500">{purchase?"Un registro. Inventario y Caja.":"Cada movimiento conserva fecha, responsable y motivo."}</p>
         </div>
       </aside>
