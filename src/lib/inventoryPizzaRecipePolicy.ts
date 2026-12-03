@@ -1,4 +1,4 @@
-import { stockQuantity } from "./inventoryPolicy";
+import { stockQuantity, INVENTORY_CATEGORIES } from "./inventoryPolicy";
 
 export const PIZZA_RECIPE_KINDS=["BASE","FLAVOR","MODIFIER","CRUST","SIDE"] as const;
 export type PizzaRecipeKind=typeof PIZZA_RECIPE_KINDS[number];
@@ -99,4 +99,32 @@ export function flavorRecipeStatus(recipe:PizzaRecipe|undefined,base:PizzaRecipe
   if(!recipe)return "PENDING" as const;
   if(commercialNeedsReview(recipe.lines,items)||!base?.confirmed||commercialNeedsReview(base.lines,items)||recipe.lines.some(r=>flavorLineConflict(r,base.lines,items,doughIds)))return "REVIEW" as const;
   return recipe.confirmed?"CONFIRMED" as const:"DRAFT" as const;
+}
+
+// Clasificación administrativa: la unidad y el historial se protegen por separado.
+// Una referencia vinculada mantiene su función en Cocina, Menú y recetas.
+export type CategoryConstraints={
+  structural:boolean;
+  beverageLinked:boolean;
+  productionInput:boolean;
+  productionOutput:boolean;
+  commercialLinked:boolean;
+  flavorLinked:boolean;
+};
+export function inventoryCategoryOptions(item:RecipeReference,usage:CategoryConstraints):string[]{
+  return INVENTORY_CATEGORIES.filter(category=>{
+    if(category===item.category)return true;
+    if(usage.beverageLinked||usage.productionOutput)return false;
+    if(!usage.structural&&(["Bebidas","Preparaciones"].includes(item.category)||["Bebidas","Preparaciones"].includes(category)))return false;
+    if(usage.productionInput&&!["Ingredientes","Suministros"].includes(category))return false;
+    const candidate={...item,category};
+    if(usage.commercialLinked&&!eligibleRecipeItem(candidate))return false;
+    if(usage.flavorLinked&&!eligibleFlavorItem(candidate,[],[]))return false;
+    return true;
+  });
+}
+// Solo se adapta la etapa de la referencia reclasificada; no se normalizan
+// condiciones históricas ni cantidades de otras líneas.
+export function reclassifyRecipeLines(lines:RecipeLine[],itemId:number,category:string):RecipeLine[]{
+  return lines.map(line=>line.itemId===itemId?{...line,phase:commercialPhase({category})}:line);
 }

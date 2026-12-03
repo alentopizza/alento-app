@@ -8,6 +8,7 @@ import { assertCashDateEditable, CASH_DATE_CLOSED_ERROR, CASH_SESSION_REQUIRED_E
 import { reportOperationalIncident } from "@/lib/observability";
 import { inventoryValuations } from "@/lib/inventoryValuation";
 import { stockFinancialSummary } from "@/lib/inventoryStockSummary";
+import { inventoryCategoryOptions,reclassifyRecipeLines,type RecipeLine } from "@/lib/inventoryPizzaRecipePolicy";
 import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS, stockKey, stockQuantity, stockDelta, purchaseAmount, purchaseOptionalText, inventoryEquivalence, inventoryStructureEditable } from "@/lib/inventoryPolicy";
 
 const clean = (v: unknown, max = 160) => typeof v === "string" ? v.trim().slice(0,max) : "";
@@ -55,12 +56,16 @@ export async function GET(request:NextRequest) {
     prisma.inventoryPurchase.findMany({where:{paidAt:null,movement:{voidedAt:null}},orderBy:{id:"asc"},include:{item:{select:{name:true,unit:true}}}}),
     prisma.product.findMany({where:{OR:[{type:"STANDARD",category:{slug:"bebidas"},active:true},{inventoryBeverageLink:{isNot:null}}]},orderBy:{name:"asc"},select:{id:true,name:true,active:true,inventoryBeverageLink:{select:{itemId:true,active:true,activatedAt:true}}}}),
     prisma.inventoryProductionRecipe.findMany({select:{config:true}}),
-    prisma.inventoryPizzaRecipe.findMany({select:{lines:true}}),
+    prisma.inventoryPizzaRecipe.findMany({select:{kind:true,lines:true}}),
   ]);
-  const recipeRefs=new Set<number>(),outputRefs=new Set<number>();
-  for(const r of recipes){const c=r.config as {inputs?:{itemId:number}[];outputs?:{itemId:number}[]};for(const x of c.inputs??[])recipeRefs.add(x.itemId);for(const x of c.outputs??[]){recipeRefs.add(x.itemId);outputRefs.add(x.itemId);}}
-  for(const r of pizzaRecipes)for(const line of r.lines as {itemId:number}[])recipeRefs.add(line.itemId);
-  const editableItems=stock.items.map(({_count,beverageLink,...i})=>({...i,canChangeUnit:inventoryStructureEditable(Number(i.balance),Boolean(_count.movements||_count.purchases||_count.costBases),Boolean(beverageLink||recipeRefs.has(i.id))),canRename:!outputRefs.has(i.id),...(stock.values?{valuation:stock.values.get(i.id)}:{})}));
+  const inputRefs=new Set<number>(),outputRefs=new Set<number>(),commercialRefs=new Set<number>(),flavorRefs=new Set<number>();
+  for(const r of recipes){const c=r.config as {inputs?:{itemId:number}[];outputs?:{itemId:number}[]};for(const x of c.inputs??[])inputRefs.add(x.itemId);for(const x of c.outputs??[])outputRefs.add(x.itemId);}
+  for(const r of pizzaRecipes)for(const line of r.lines as RecipeLine[]){commercialRefs.add(line.itemId);if(r.kind==="FLAVOR")flavorRefs.add(line.itemId);}
+  const editableItems=stock.items.map(({_count,beverageLink,...i})=>{
+    const usage={beverageLinked:Boolean(beverageLink),productionInput:inputRefs.has(i.id),productionOutput:outputRefs.has(i.id),commercialLinked:commercialRefs.has(i.id),flavorLinked:flavorRefs.has(i.id)};
+    const structural=inventoryStructureEditable(Number(i.balance),Boolean(_count.movements||_count.purchases||_count.costBases),usage.beverageLinked||usage.productionInput||usage.productionOutput||usage.commercialLinked);
+    return {...i,canChangeUnit:structural,categoryOptions:inventoryCategoryOptions(i,{...usage,structural}),canRename:!usage.productionOutput,...(stock.values?{valuation:stock.values.get(i.id)}:{})};
+  });
   const pending = await prisma.inventoryPurchase.aggregate({where:{paidAt:null,movement:{voidedAt:null}},_sum:{amount:true}});
   let cashPaymentAvailable = true;
   try { await assertCashDateEditable(new Date()); }
@@ -142,13 +147,24 @@ export async function POST(request: NextRequest) {
         const recipes=await tx.inventoryProductionRecipe.findMany({select:{config:true}});
         const configs=recipes.map(r=>r.config as {inputs?:{itemId:number;recipeUnit?:string}[];outputs?:{itemId:number}[]});
         const output=configs.some(c=>c.outputs?.some(r=>r.itemId===itemId));
-        const pizzaRecipes=await tx.inventoryPizzaRecipe.findMany({select:{lines:true}});
-        const used=output||configs.some(c=>c.inputs?.some(r=>r.itemId===itemId))||pizzaRecipes.some(r=>(r.lines as {itemId:number}[]).some(l=>l.itemId===itemId));
+        const pizzaRecipes=await tx.inventoryPizzaRecipe.findMany();
+        const linkedRecipes=pizzaRecipes.filter(r=>(r.lines as RecipeLine[]).some(l=>l.itemId===itemId));
+        const productionInput=configs.some(c=>c.inputs?.some(r=>r.itemId===itemId));
+        const usage={beverageLinked:Boolean(item.beverageLink),productionInput,productionOutput:output,commercialLinked:linkedRecipes.length>0,flavorLinked:linkedRecipes.some(r=>r.kind==="FLAVOR")};
+        const structural=inventoryStructureEditable(Number(item.balance),Boolean(item._count.movements||item._count.purchases||item._count.costBases),usage.beverageLinked||usage.productionInput||usage.productionOutput||usage.commercialLinked);
         if(output&&name!==item.name)throw new InputError("El nombre de una preparación vinculada está protegido.");
-        if((unit!==item.unit||category!==item.category)&&!inventoryStructureEditable(Number(item.balance),Boolean(item._count.movements||item._count.purchases||item._count.costBases),Boolean(item.beverageLink||used)))throw new InputError("No se puede cambiar la unidad o categoría de una referencia con historial o vinculaciones. Usa una equivalencia sin alterar sus registros.");
+        if(unit!==item.unit&&!structural)throw new InputError("La unidad está protegida por historial o vinculaciones. Usa una equivalencia sin alterar sus registros.");
+        if(!inventoryCategoryOptions(item,{...usage,structural}).includes(category))throw new InputError("La categoría no es compatible con el historial o las vinculaciones de esta referencia. Revisa las recetas, preparaciones o bebidas vinculadas.");
         if(gramsPerLiter===null&&configs.some(c=>c.inputs?.some(r=>r.itemId===itemId&&r.recipeUnit&&r.recipeUnit!==unit)))throw new InputError("La equivalencia está en uso en una receta. No se puede eliminar mientras esté vinculada.");
         const updated=await tx.inventoryItem.update({where:{id:itemId},data:{name,key:stockKey(name),category,unit,minimum,gramsPerLiter}});
-        await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_ITEM_UPDATED",entityType:"INVENTORY_ITEM",entityId:itemId,before:item,after:updated,source:"api/inventario"});
+        if(category!==item.category){
+          for(const recipe of linkedRecipes){
+            const lines=reclassifyRecipeLines(recipe.lines as RecipeLine[],itemId,category);
+            const saved=await tx.inventoryPizzaRecipe.update({where:{key:recipe.key},data:{lines,revision:{increment:1}}});
+            await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_PIZZA_RECIPE_SAVED",entityType:"INVENTORY_PIZZA_RECIPE",entityId:recipe.key,before:recipe,after:saved,summary:"Reclasificación de "+item.name+" · "+item.category+" → "+category,source:"api/inventario"});
+          }
+        }
+        await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"INVENTORY_ITEM_UPDATED",entityType:"INVENTORY_ITEM",entityId:itemId,before:item,after:updated,summary:category!==item.category?"Reclasificación · "+item.category+" → "+category:undefined,source:"api/inventario"});
       });
       return NextResponse.json({ok:true});
     }

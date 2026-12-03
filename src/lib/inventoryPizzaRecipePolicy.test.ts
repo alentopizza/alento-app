@@ -1,5 +1,5 @@
 import { describe,it,expect } from "vitest";
-import { readPizzaRecipeLines,effectiveRecipe,recipeIdentity,eligibleRecipeItem,commercialNeedsReview,effectiveCommercialRecipe,normalizeCommercialLine,flavorRecipeStatus,eligibleFlavorItem,flavorLineConflict,type PizzaRecipe,type RecipeLine,type RecipeReference,type PizzaRecipeKind } from "./inventoryPizzaRecipePolicy";
+import { readPizzaRecipeLines,effectiveRecipe,recipeIdentity,eligibleRecipeItem,commercialNeedsReview,effectiveCommercialRecipe,normalizeCommercialLine,flavorRecipeStatus,eligibleFlavorItem,flavorLineConflict,type PizzaRecipe,type RecipeLine,type RecipeReference,type PizzaRecipeKind ,inventoryCategoryOptions,reclassifyRecipeLines} from "./inventoryPizzaRecipePolicy";
 const items:RecipeReference[]=[
  {id:1,name:"Masa personal",category:"Preparaciones",unit:"unidad"},
  {id:2,name:"Caja 20 x 20",category:"Empaques",unit:"unidad"},
@@ -90,5 +90,29 @@ describe("estado visual de especialidades por tamaño",()=>{
   expect(flavorRecipeStatus({...recipe,lines:[line(4,20,"g")]},baseRecipe,items,[1,5])).toBe("REVIEW");
   expect(flavorRecipeStatus({...recipe,lines:[line(4,20,"g","ALL","PRODUCTION","REPLACE")]},baseRecipe,items,[1,5])).toBe("REVIEW");
   expect(flavorRecipeStatus({...recipe,lines:[line(5,1,"unidad")]},baseRecipe,items,[1,5])).toBe("REVIEW");
+ });
+});
+
+describe("reclasificación segura de inventario",()=>{
+ const constraints={structural:false,beverageLinked:false,productionInput:false,productionOutput:false,commercialLinked:false,flavorLinked:false};
+ const box={id:21,name:"Caja 20x20",category:"Suministros",unit:"unidad"};
+ it("permite corregir cajas vinculadas sin cambiar unidad ni cantidades",()=>{
+  expect(inventoryCategoryOptions(box,{...constraints,commercialLinked:true})).toContain("Empaques");
+  expect(inventoryCategoryOptions(box,{...constraints,commercialLinked:true})).not.toContain("Aseo");
+  const lines:RecipeLine[]=[{itemId:21,quantity:1,unit:"unidad",condition:"ALL",mode:"ADD",phase:"PRODUCTION"},{itemId:22,quantity:80,unit:"g",condition:"STORE",mode:"ADD",phase:"PRODUCTION"}];
+  const next=reclassifyRecipeLines(lines,21,"Empaques");
+  expect(next).toEqual([{...lines[0],phase:"PACKAGING"},lines[1]]);
+  expect(lines[0].phase).toBe("PRODUCTION");
+  expect(reclassifyRecipeLines(next,21,"Suministros")).toEqual(lines);
+ });
+ it("protege bebidas, preparaciones y usos culinarios",()=>{
+  expect(inventoryCategoryOptions({...box,category:"Bebidas"},{...constraints,beverageLinked:true})).toEqual(["Bebidas"]);
+  expect(inventoryCategoryOptions({...box,category:"Preparaciones"},{...constraints,productionOutput:true})).toEqual(["Preparaciones"]);
+  expect(inventoryCategoryOptions(box,{...constraints,productionInput:true})).toEqual(expect.arrayContaining(["Suministros","Ingredientes"]));
+  expect(inventoryCategoryOptions(box,{...constraints,productionInput:true})).not.toContain("Empaques");
+  expect(inventoryCategoryOptions({...box,category:"Ingredientes"},{...constraints,commercialLinked:true,flavorLinked:true})).toEqual(["Ingredientes"]);
+  expect(inventoryCategoryOptions(box,constraints)).not.toContain("Preparaciones");
+  expect(inventoryCategoryOptions(box,constraints)).not.toContain("Bebidas");
+  expect(inventoryCategoryOptions(box,{...constraints,structural:true})).toContain("Bebidas");
  });
 });

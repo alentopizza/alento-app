@@ -14,7 +14,7 @@ import { ProductionWorkspace } from "@/components/InventoryProduction";
 import type { StockValuation,StockFinancialSummary } from "@/lib/inventoryStockSummary";
 import { InventoryFinancialSummary, inventoryCostLabel } from "@/components/InventoryFinancialSummary";
 
-type Item = { id:number; name:string; category:string; unit:string; balance:string; minimum:string; gramsPerLiter?:string|null; canChangeUnit?:boolean; canRename?:boolean; valuation?:StockValuation };
+type Item = { id:number; name:string; category:string; unit:string; balance:string; minimum:string; gramsPerLiter?:string|null; canChangeUnit?:boolean; categoryOptions?:string[]; canRename?:boolean; valuation?:StockValuation };
 type Purchase = { movement?:{voidedAt:string|null}; id:number; itemId:number; item:{name:string;unit:string}; quantity:string; amount:string; packages:number|null; supplier:string; condition:string; invoice:string|null; expiresAt:string|null; receivedAt:string; paidAt:string|null; paymentMethod:string|null; cashExpenseId:number|null };
 type Movement = {voidedAt?:string|null;id:number; itemId:number; item:{name:string;unit:string}; kind:string; quantity:string; balanceAfter:string; note:string; actorName:string; createdAt:string};
 type Expense = {id:number; amount:string; category:string; subcategory:string|null; note:string|null; occurredAt:string};
