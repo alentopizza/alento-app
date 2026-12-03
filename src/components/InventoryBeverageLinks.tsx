@@ -1,5 +1,6 @@
 "use client";
 
+import { inventoryQuantity } from "@/lib/inventoryPresentation";
 import { useState, type FormEvent } from "react";
 import { Link2, PackageCheck } from "lucide-react";
 
@@ -27,7 +28,7 @@ function BeverageRow({beverage,items,allLinks,admin,busy,save}:{beverage:Beverag
   return <article className="rounded-xl border border-neutral-200 p-4">
     <div className="flex items-start gap-3">
       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-neutral-100"><PackageCheck size={22}/></div>
-      <div className="min-w-0 flex-1"><h3 className="alento-ui-control font-bold">{beverage.name}</h3><p className="mt-1 alento-ui-label text-neutral-500">{existing?existing.name+" · "+Number(existing.balance).toLocaleString("es-CO")+" unidades":"Sin referencia de inventario"}</p></div>
+      <div className="min-w-0 flex-1"><h3 className="alento-ui-control font-bold">{beverage.name}</h3><p className="mt-1 alento-ui-label text-neutral-500">{existing?existing.name+" · "+inventoryQuantity(existing.balance)+" unidades":"Sin referencia de inventario"}</p></div>
       <span className={"rounded-full px-2 py-1 alento-ui-label "+(link?.active?"bg-emerald-50 text-emerald-800":"bg-amber-50 text-amber-800")}>{link?.active?"Vinculada":link?"Pendiente de reactivar":"Sin vincular"}</span>
     </div>
     {!beverage.active&&<p className="mt-2 alento-ui-label text-neutral-500">Producto inactivo en Menú.</p>}

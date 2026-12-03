@@ -1,4 +1,5 @@
 "use client";
+import { inventoryQuantity, inventoryMoney } from "@/lib/inventoryPresentation";
 import { useCallback,useEffect,useRef,useState } from "react";
 import { Pizza,Layers3,Plus,Trash2,Calculator,Save,RefreshCcw,Utensils,ChefHat,CheckCircle2,ChevronRight,Clock3,Pencil,AlertCircle,LockKeyhole,List,CircleDot } from "lucide-react";
 import { InventoryItemPicker } from "@/components/InventoryItemPicker";
@@ -17,8 +18,8 @@ const primary="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl
 const button="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 alento-ui-control font-semibold uppercase text-neutral-800 hover:bg-neutral-50 disabled:opacity-50";
 const field="min-h-11 w-full rounded-xl border border-neutral-300 bg-white px-2 py-2 alento-ui-control text-neutral-900 disabled:bg-neutral-100";
 const label="block alento-ui-label uppercase tracking-wide text-neutral-600";
-const quantity=(n:number|string)=>Number(n).toLocaleString("es-CO",{maximumFractionDigits:3});
-const money=(n:string)=>Number(n).toLocaleString("es-CO",{style:"currency",currency:"COP",maximumFractionDigits:2,minimumFractionDigits:0});
+const quantity=inventoryQuantity;
+const money=inventoryMoney;
 const unit=(u:string)=>u==="unidad"?"UND.":u.toUpperCase();
 const sideSize:Size={id:0,name:"Porción",diameterCm:0,weight:null,doughId:null};
 const keyFor=(kind:PizzaRecipeKind,size:number,target:number)=>kind+":"+size+":"+target;

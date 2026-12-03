@@ -1,12 +1,8 @@
 "use client";
+import { inventoryMoney } from "@/lib/inventoryPresentation";
 import { Wallet,Milk,Utensils,ChefHat,Package,Boxes,Sparkles,AlertTriangle,ClipboardCheck,ShoppingCart,RefreshCcw,Clock3,CheckCircle2 } from "lucide-react";
 import type { StockFinancialSummary } from "@/lib/inventoryStockSummary";
-export function inventoryCostLabel(value:string){
-  const n=Number(value);
-  if(!Number.isFinite(n))return "—";
-  // Evitar mostrar como $0 un costo positivo por gramo/mililitro.
-  return "$ "+n.toLocaleString("es-CO",{maximumFractionDigits:Math.abs(n)<1?12:2});
-}
+export const inventoryCostLabel=inventoryMoney;
 const groups=[
   {name:"Bebidas",Icon:Milk,tone:"text-red-700 bg-red-50"},
   {name:"Ingredientes",Icon:Utensils,tone:"text-orange-800 bg-orange-50"},

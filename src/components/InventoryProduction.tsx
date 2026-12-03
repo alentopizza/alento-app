@@ -1,5 +1,6 @@
 "use client";
 
+import { inventoryQuantity, inventoryMoney, inventoryUnitCost } from "@/lib/inventoryPresentation";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChefHat, Droplet, CookingPot, Package, ChevronRight, Plus, Trash2, ClipboardCheck, Layers3, Pizza, Utensils, Circle, RefreshCcw, Settings2 } from "lucide-react";
 import { InventoryPizzaRecipes } from "@/components/InventoryPizzaRecipes";
@@ -21,9 +22,9 @@ const control="min-h-10 w-full rounded-xl border border-neutral-200 bg-white px-
 const button="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 alento-ui-control font-semibold uppercase text-neutral-800 hover:bg-neutral-50 disabled:opacity-50";
 const primary="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[var(--brand-red)] px-4 py-2 alento-ui-control font-bold uppercase text-white hover:brightness-95 disabled:opacity-50";
 const label="mb-1 block alento-ui-label uppercase tracking-wide text-neutral-600";
-const qty=(v:string|number)=>Number(v).toLocaleString("es-CO",{maximumFractionDigits:3});
-const money=(v:string|number)=>Number(v).toLocaleString("es-CO",{style:"currency",currency:"COP",minimumFractionDigits:0,maximumFractionDigits:2});
-const unitMoney=(v:number)=>v.toLocaleString("es-CO",{style:"currency",currency:"COP",minimumFractionDigits:0,maximumFractionDigits:v>=1?2:8});
+const qty=inventoryQuantity;
+const money=inventoryMoney;
+const unitMoney=inventoryUnitCost;
 const units=(u:string,n:string|number)=>u==="unidad"?Math.abs(Number(n))===1?"UNIDAD":"UNIDADES":u.toUpperCase();
 const quantity=(v:string|number,u:string)=>qty(v)+" "+units(u,v);
 const date=(v:string)=>new Date(v).toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"short",timeStyle:"short"});
@@ -44,7 +45,7 @@ function RowList({rows,costs,output=false,dough=false}:{rows:PlanRow[];costs:boo
   return <div className="divide-y divide-neutral-100 overflow-hidden rounded-xl border border-neutral-200">
     {rows.map(r=><div key={r.itemId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
       <div className="min-w-0 flex-1"><p className="alento-ui-control break-words font-semibold">{r.name}</p>{!output&&<p className="alento-ui-label text-neutral-500">DISPONIBLE: {quantity(r.balance,r.unit)}</p>}{costs&&<p className="alento-ui-label text-neutral-600">{r.cost!=null?money(r.cost):"COSTO PENDIENTE"}</p>}</div>
-      <span className={"rounded-lg px-2 py-1 alento-ui-status tabular-nums "+(output?"bg-emerald-50 text-emerald-800":"bg-neutral-100 text-neutral-900")}>{output?"+":"−"}{dough&&!output&&["g","ml"].includes(r.unit)?doughDisplayQuantity(r.quantity)+" "+r.unit.toUpperCase():quantity(r.quantity,r.unit)}{dough&&!output&&["g","ml"].includes(r.unit)&&doughDisplayQuantity(r.quantity)!==doughExactQuantity(r.quantity)&&<span className="block text-right alento-ui-label font-normal text-neutral-600">Exacto: {quantity(r.quantity,r.unit)}</span>}</span>
+      <span className={"rounded-lg px-2 py-1 alento-ui-status tabular-nums "+(output?"bg-emerald-50 text-emerald-800":"bg-neutral-100 text-neutral-900")}>{output?"+":"−"}{dough&&!output&&["g","ml"].includes(r.unit)?doughDisplayQuantity(r.quantity)+" "+r.unit.toUpperCase():quantity(r.quantity,r.unit)}{dough&&!output&&["g","ml"].includes(r.unit)&&doughDisplayQuantity(r.quantity)!==doughExactQuantity(r.quantity)&&<span className="block text-right alento-ui-label font-normal text-neutral-600">Exacto: {doughExactQuantity(r.quantity)} {r.unit.toUpperCase()}</span>}</span>
     </div>)}
   </div>;
 }

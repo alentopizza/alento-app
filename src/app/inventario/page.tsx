@@ -1,5 +1,6 @@
 "use client";
 
+import { inventoryQuantity, inventoryMoney, inventoryUnitCost } from "@/lib/inventoryPresentation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Boxes, ClipboardCheck, Package, ReceiptText, ArrowLeftRight, RefreshCcw, Plus, Milk, AlertTriangle, CircleCheck, Search, ArrowDownToLine, ArrowUpFromLine, Utensils, ShoppingCart, Wallet, CalendarDays, UserRound, FileText, ChefHat, Pencil, Zap } from "lucide-react";
@@ -26,8 +27,8 @@ const empty:InventoryData={beverages:[],items:[],purchases:[],movements:[],legac
 const tabs=[{id:"STOCK",label:"Existencias",Icon:Boxes},{id:"PURCHASE",label:"Compras",Icon:ReceiptText},{id:"COUNT",label:"Conteos y salidas",Icon:ClipboardCheck},{id:"HISTORY",label:"Historial",Icon:ArrowLeftRight},{id:"LINKS",label:"Recetas y costos",Icon:ChefHat}] as const;
 type Tab=typeof tabs[number]["id"];
 type InventoryModal="CREATE"|"EDIT"|"PURCHASE"|"COUNT"|"COMMERCIAL";
-const money=(n:number|string)=>Number(n).toLocaleString("es-CO",{style:"currency",currency:"COP",maximumFractionDigits:0});
-const qty=(n:number|string)=>Number(n).toLocaleString("es-CO",{maximumFractionDigits:3});
+const money=inventoryMoney;
+const qty=inventoryQuantity;
 const date=(s:string)=>new Date(s).toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"short",timeStyle:"short"});
 const field="min-h-11 w-full rounded-xl border border-neutral-200 bg-white px-3 py-2 alento-ui-control";
 const panel="rounded-2xl border border-neutral-200 bg-white p-4 shadow-sm sm:p-5";
@@ -90,7 +91,7 @@ function InventoryStockCard({item,busy,canProduce,onIncome,onOutcome,onTrace,onE
         <div className="min-w-0 border-l border-neutral-200 pl-2 text-right"><p className="alento-ui-label uppercase text-neutral-600">Stock mínimo</p><p className="alento-ui-control break-words tabular-nums text-neutral-800">{qty(item.minimum)} {unitName(item.unit,item.minimum)}</p></div>
       </div>
       <div className="grid grid-cols-2 gap-2 rounded-lg bg-neutral-50 px-2 py-1.5">
-        <div className="min-w-0"><p className="alento-ui-label uppercase text-neutral-600">Costo / {item.unit==="unidad"?"UND.":item.unit.toUpperCase()}</p><p className="break-words alento-ui-control font-bold tabular-nums">{item.valuation?.averageCost!=null?inventoryCostLabel(item.valuation.averageCost):"—"}</p></div>
+        <div className="min-w-0"><p className="alento-ui-label uppercase text-neutral-600">Costo / {item.unit==="unidad"?"UND.":item.unit.toUpperCase()}</p><p className="break-words alento-ui-control font-bold tabular-nums">{item.valuation?.averageCost!=null?inventoryUnitCost(item.valuation.averageCost):"—"}</p></div>
         <div className="min-w-0 border-l border-neutral-200 pl-2"><p className="alento-ui-label uppercase text-neutral-600">Valor inventario</p><p className={"break-words alento-ui-control font-bold tabular-nums "+(item.valuation?.inventoryValue!=null?"text-emerald-800":balance<0?"text-red-700":"text-amber-800")}>{item.valuation?.inventoryValue!=null?inventoryCostLabel(item.valuation.inventoryValue):balance<0?"Saldo negativo":balance===0?"Sin existencias":item.valuation?"Costo pendiente":"—"}</p></div>
       </div>
     </div>

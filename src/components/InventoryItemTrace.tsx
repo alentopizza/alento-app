@@ -1,5 +1,6 @@
 "use client";
 
+import { inventoryQuantity, inventoryMoney, inventoryUnitCost } from "@/lib/inventoryPresentation";
 import { InventoryDialog } from "@/components/InventoryOverlays";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUpFromLine, Boxes, CalendarDays, ChevronLeft, ChevronRight, CircleCheck, ClipboardList, ReceiptText, RefreshCcw, ShoppingCart, Coins, Layers3, Pencil, Undo2 } from "lucide-react";
@@ -13,9 +14,9 @@ type Purchase={movement:{voidedAt:string|null};id:number;quantity:string;amount:
 type TraceResult={item:DetailItem;summary:Summary;page:number;take:number;total:number}&({view:"MOVEMENTS";rows:Movement[]}|{view:"PURCHASES";rows:Purchase[]});
 type ResponseState={key:string;data?:TraceResult;error?:string};
 
-const money=(n:string|number)=>Number(n).toLocaleString("es-CO",{style:"currency",currency:"COP",minimumFractionDigits:0,maximumFractionDigits:2});
-const costMoney=(n:string|number)=>Number(n).toLocaleString("es-CO",{style:"currency",currency:"COP",minimumFractionDigits:0,maximumFractionDigits:Number(n)>=1?2:12});
-const qty=(n:string|number)=>Number(n).toLocaleString("es-CO",{maximumFractionDigits:3});
+const money=inventoryMoney;
+const costMoney=inventoryUnitCost;
+const qty=inventoryQuantity;
 const date=(s:string)=>new Date(s).toLocaleString("es-CO",{timeZone:"America/Bogota",dateStyle:"short",timeStyle:"short"});
 const unit=(u:string,n:string|number)=>u==="unidad"?Math.abs(Number(n))===1?"UNIDAD":"UNIDADES":u.toUpperCase();
 const quantity=(n:string|number,u:string)=>qty(n)+" "+unit(u,n);

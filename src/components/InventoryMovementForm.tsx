@@ -1,5 +1,6 @@
 "use client";
 
+import { inventoryQuantity, inventoryMoney, inventoryExactQuantity } from "@/lib/inventoryPresentation";
 import { InventoryItemPicker } from "@/components/InventoryItemPicker";
 import { useState, type FormEvent } from "react";
 import { ClipboardCheck, Minus, Plus, ReceiptText, Wallet, ChevronDown } from "lucide-react";
@@ -20,8 +21,8 @@ const field="min-h-11 w-full min-w-0 rounded-xl border border-neutral-200 bg-whi
 const label="mb-1.5 block alento-ui-label text-neutral-600";
 const neutral="inline-flex min-h-10 items-center justify-center rounded-xl border border-neutral-200 bg-white px-3 py-2 alento-ui-control disabled:opacity-50";
 const chosen=(on:boolean)=>neutral+(on?" !border-[#e7b800] !bg-[#fff4bc] text-neutral-950":" text-neutral-700 hover:bg-neutral-50");
-const money=(n:number)=>n.toLocaleString("es-CO",{style:"currency",currency:"COP",maximumFractionDigits:0});
-const qty=(n:number)=>n.toLocaleString("es-CO",{maximumFractionDigits:3});
+const money=inventoryMoney;
+const qty=inventoryQuantity;
 const signed=(n:number)=>(n>0?"+":"")+qty(n);
 const countReasons=["Diferencia en conteo físico","Otro"];
 const outReasons=["Producto dañado","Consumo interno","Cortesía","Otro"];
@@ -82,10 +83,10 @@ export function InventoryMovementForm({tab,initialKind,items,itemId,onItemChange
     const note=purchase||initial?extra:reason==="Otro"?extra:[reason,extra].filter(Boolean).join(" · ").slice(0,500);
     if(initial&&!validInitialCost)return;
     const confirmation=initial?"Se incorporará el saldo anterior sin compra ni salida de Caja. ¿Confirmar?":purchase
-      ? mode==="CASH"?"Se agregarán "+qty(entered)+" "+unitLabel+" y se registrará una salida de "+money(total!)+" en Caja. ¿Confirmar?"
+      ? mode==="CASH"?"Se agregarán "+inventoryExactQuantity(entered)+" "+unitLabel+" y se registrará una salida de "+money(total!)+" en Caja. ¿Confirmar?"
         : mode==="LEGACY"?"Se vinculará el gasto histórico sin descontar dinero otra vez. Registra solo existencias no contabilizadas previamente. ¿Confirmar?"
         :"Se agregará la mercancía y quedará pendiente de pago. No habrá salida de Caja ahora. ¿Confirmar?"
-      : action==="COUNT"?"El saldo se ajustará al conteo físico registrado. ¿Confirmar?":"Se descontarán "+qty(entered)+" "+unitLabel+" por "+note+". ¿Confirmar?";
+      : action==="COUNT"?"El saldo se ajustará al conteo físico registrado. ¿Confirmar?":"Se descontarán "+inventoryExactQuantity(entered)+" "+unitLabel+" por "+note+". ¿Confirmar?";
     if(!window.confirm(confirmation))return;
     const payload=purchase
       ? {action,itemId,expectedUnit:unit,quantity:entered,amount:total,mode,method:mode==="CASH"?payment:"",expenseId:mode==="LEGACY"?expenseId:"",supplier:String(values.supplier??""),condition:String(values.condition??""),packages:String(values.packages??""),invoice:String(values.invoice??""),expiresAt:String(values.expiresAt??""),note}
