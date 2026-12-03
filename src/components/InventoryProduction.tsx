@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ChefHat, Droplet, CookingPot, Package, ChevronRight, Plus, Trash2, ClipboardCheck, BookOpen, RefreshCcw, Settings2 } from "lucide-react";
+import { ChefHat, Droplet, CookingPot, Package, ChevronRight, Plus, Trash2, ClipboardCheck, Layers3, Pizza, Utensils, Circle, RefreshCcw, Settings2 } from "lucide-react";
 import { InventoryPizzaRecipes } from "@/components/InventoryPizzaRecipes";
+import type { PizzaRecipeKind } from "@/lib/inventoryPizzaRecipePolicy";
 import { InventoryItemPicker } from "@/components/InventoryItemPicker";
 import { compatibleInventoryUnit, inventoryEquivalence } from "@/lib/inventoryPolicy";
 import { doughDisplayQuantity, doughExactQuantity } from "@/lib/doughPresentation";
@@ -147,7 +148,15 @@ export function ProductionLotDialog({kind,dough,onClose,onSaved}:{kind:Productio
 export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged,refreshKey,onNewDough,renderKitchenContent}:{canConfigure:boolean;kitchen?:boolean;direct?:ReactNode;onChanged:()=>void;refreshKey?:string;onNewDough?:()=>void;renderKitchenContent?:(openBatch:(id:number)=>void,recipeReady:boolean)=>ReactNode}){
   const allowed=canConfigure||kitchen;
   // Las acciones dependen del módulo, no solo del rol del usuario.
-  const [tab,setTab]=useState<"PREP"|"SPECIALTIES"|"DIRECT">("PREP");
+  const [tab,setTab]=useState<"PREP"|PizzaRecipeKind|"DIRECT">("PREP");
+  const [recipeDirty,setRecipeDirty]=useState(false);
+  const [recipeBusy,setRecipeBusy]=useState(false);
+  function changeTab(next:"PREP"|PizzaRecipeKind|"DIRECT"){
+    if(next===tab||recipeBusy)return;
+    if(recipeDirty&&!window.confirm("Tienes cambios sin guardar. ¿Deseas descartarlos?"))return;
+    setRecipeDirty(false);
+    setTab(next);
+  }
   const [data,setData]=useState<WorkspaceData|null>(null);
   const mayConfigure=!kitchen&&canConfigure&&Boolean(data?.admin);
   const [error,setError]=useState("");
@@ -192,9 +201,9 @@ export function ProductionWorkspace({canConfigure,kitchen=false,direct,onChanged
   if(!allowed)return direct?<section className="space-y-3">{direct}</section>:null;
   return <section className="min-w-0 space-y-3">
     {!kitchen&&<nav aria-label="Recetas y costos" className="flex flex-wrap gap-2 rounded-xl border border-neutral-200 bg-white p-2">
-      {([{id:"PREP",name:"Preparaciones",Icon:ChefHat},{id:"SPECIALTIES",name:"Recetas comerciales",Icon:BookOpen},{id:"DIRECT",name:"Productos directos",Icon:Package}] as const).map(({id,name,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)} className={"inline-flex min-h-10 items-center gap-2 rounded-lg px-3 alento-ui-control font-semibold uppercase "+(tab===id?"bg-[#ffcc00] text-neutral-950":"border border-neutral-200 text-neutral-700 hover:bg-neutral-50")}><Icon size={18}/>{name}</button>)}
+      {([{id:"PREP",name:"Preparaciones",Icon:ChefHat},{id:"BASE",name:"Bases por tamaño",Icon:Layers3},{id:"FLAVOR",name:"Especialidades",Icon:Pizza},{id:"CRUST",name:"Bordes",Icon:Circle},{id:"SIDE",name:"Acompañantes",Icon:Utensils},{id:"MODIFIER",name:"Adicionales",Icon:Plus},{id:"DIRECT",name:"Bebidas",Icon:Droplet}] as const).map(({id,name,Icon})=><button key={id} type="button" aria-pressed={tab===id} disabled={recipeBusy} onClick={()=>changeTab(id)} className={"inline-flex min-h-10 items-center gap-2 rounded-lg px-3 alento-ui-control font-semibold uppercase disabled:opacity-50 "+(tab===id?"bg-[#ffcc00] text-neutral-950":"border border-neutral-200 text-neutral-700 hover:bg-neutral-50")}><Icon size={18}/>{name}</button>)}
     </nav>}
-    {!kitchen&&tab==="DIRECT"?direct:!kitchen&&tab==="SPECIALTIES"?<InventoryPizzaRecipes onChanged={onChanged}/>:<>
+    {!kitchen&&tab==="DIRECT"?direct:!kitchen&&tab!=="PREP"?<InventoryPizzaRecipes key={tab} kind={tab} onChanged={onChanged} dirty={recipeDirty} onDirty={setRecipeDirty} onBusy={setRecipeBusy}/>:<>
       <section className="rounded-xl border border-neutral-200 bg-white p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-3"><div className="rounded-xl bg-neutral-950 p-2.5 text-[#ffcc00]"><ChefHat size={22}/></div><div><h2 className="alento-ui-title uppercase">{kitchen?"Preparaciones internas":"Preparaciones"}</h2><p className="alento-ui-body text-neutral-600">{kitchen?"Registro de la producción y lotes de preparaciones.":"Administración de recetas y fórmulas de producción."}</p></div></div><button type="button" className={button} disabled={loading} onClick={()=>void load()}><RefreshCcw size={16}/>Actualizar</button></div>
         {error&&<p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 alento-ui-body text-red-800">{error}</p>}
