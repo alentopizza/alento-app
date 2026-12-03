@@ -11,12 +11,14 @@ import { InventoryItemTrace } from "@/components/InventoryItemTrace";
 import { InventoryDialog, InventoryToast } from "@/components/InventoryOverlays";
 import { InventoryItemEditor } from "@/components/InventoryItemEditor";
 import { ProductionWorkspace } from "@/components/InventoryProduction";
+import type { StockValuation,StockFinancialSummary } from "@/lib/inventoryStockSummary";
+import { InventoryFinancialSummary, inventoryCostLabel } from "@/components/InventoryFinancialSummary";
 
-type Item = { id:number; name:string; category:string; unit:string; balance:string; minimum:string; gramsPerLiter?:string|null; canChangeUnit?:boolean; canRename?:boolean };
+type Item = { id:number; name:string; category:string; unit:string; balance:string; minimum:string; gramsPerLiter?:string|null; canChangeUnit?:boolean; canRename?:boolean; valuation?:StockValuation };
 type Purchase = { id:number; itemId:number; item:{name:string;unit:string}; quantity:string; amount:string; packages:number|null; supplier:string; condition:string; invoice:string|null; expiresAt:string|null; receivedAt:string; paidAt:string|null; paymentMethod:string|null; cashExpenseId:number|null };
 type Movement = {id:number; itemId:number; item:{name:string;unit:string}; kind:string; quantity:string; balanceAfter:string; note:string; actorName:string; createdAt:string};
 type Expense = {id:number; amount:string; category:string; subcategory:string|null; note:string|null; occurredAt:string};
-type InventoryData = { beverages:Beverage[]; items:Item[]; purchases:Purchase[]; movements:Movement[]; legacyExpenses:Expense[]; pendingPurchases:Purchase[]; admin:boolean; cashPaymentAvailable:boolean; pending:number };
+type InventoryData = { beverages:Beverage[]; items:Item[]; purchases:Purchase[]; movements:Movement[]; legacyExpenses:Expense[]; pendingPurchases:Purchase[]; admin:boolean; cashPaymentAvailable:boolean; pending:number; financialSummary?:StockFinancialSummary|null };
 const empty:InventoryData={beverages:[],items:[],purchases:[],movements:[],legacyExpenses:[],pendingPurchases:[],admin:false,cashPaymentAvailable:false,pending:0};
 const tabs=[{id:"STOCK",label:"Existencias",Icon:Boxes},{id:"PURCHASE",label:"Compras",Icon:ReceiptText},{id:"COUNT",label:"Conteos y salidas",Icon:ClipboardCheck},{id:"HISTORY",label:"Historial",Icon:ArrowLeftRight},{id:"LINKS",label:"Recetas y costos",Icon:ChefHat}] as const;
 type Tab=typeof tabs[number]["id"];
@@ -82,6 +84,10 @@ function InventoryStockCard({item,busy,canProduce,onIncome,onOutcome,onTrace,onE
         <span className={"inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 alento-ui-label uppercase tracking-wide "+tone}><StatusIcon size={12} className="shrink-0" aria-hidden="true"/>{status}</span>
         <div className="mt-1 flex flex-wrap items-baseline justify-end gap-x-1.5 gap-y-0"><span className="alento-ui-label whitespace-nowrap uppercase tracking-wide text-neutral-600">Stock mínimo</span><span className="alento-ui-control whitespace-nowrap tabular-nums font-bold text-neutral-800">{qty(item.minimum)} {unitName(item.unit,item.minimum)}</span></div>
       </div>
+    </div>
+    <div className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-neutral-50 p-2">
+      <div className="min-w-0"><p className="alento-ui-label uppercase text-neutral-600">Costo / {item.unit==="unidad"?"UND.":item.unit.toUpperCase()}</p><p className="mt-0.5 break-words alento-ui-control font-bold tabular-nums">{item.valuation?.averageCost!=null?inventoryCostLabel(item.valuation.averageCost):"—"}</p></div>
+      <div className="min-w-0 border-l border-neutral-200 pl-2"><p className="alento-ui-label uppercase text-neutral-600">Valor en inventario</p><p className={"mt-0.5 break-words alento-ui-control font-bold tabular-nums "+(item.valuation?.inventoryValue!=null?"text-emerald-800":"text-amber-800")}>{item.valuation?.inventoryValue!=null?inventoryCostLabel(item.valuation.inventoryValue):balance<0?"Saldo negativo":balance===0?"Sin existencias":item.valuation?"Costo pendiente":"—"}</p></div>
     </div>
     <div className="relative z-20 mt-2 grid grid-cols-2 gap-1.5 border-t border-neutral-100 pt-2">
       <button type="button" className="inline-flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-lg bg-[var(--brand-red)] px-1.5 py-1 alento-ui-control font-bold uppercase tracking-wide text-white hover:brightness-95 disabled:opacity-50" disabled={busy||item.category==="Preparaciones"&&!canProduce} title={item.category==="Preparaciones"&&!canProduce?"La producción se registra en Cocina o Administración":undefined} onClick={onIncome}><ArrowDownToLine size={15} className="shrink-0" aria-hidden="true"/>{item.category==="Preparaciones"?"PRODUCCIÓN":"INGRESO"}</button>
@@ -185,7 +191,7 @@ export default function InventoryPage(){
   const load=useCallback(async()=>{
     setLoading(true);
     try{
-      const r=await fetch("/api/inventario",{cache:"no-store"});
+      const r=await fetch("/api/inventario?valuation=1",{cache:"no-store"});
       const d=await r.json();
       if(!r.ok)throw Error(d.error||"No fue posible consultar el inventario.");
       setData(d as InventoryData);
@@ -196,10 +202,9 @@ export default function InventoryPage(){
   useEffect(()=>{void load();},[load]);
 
   const filtered=data.items.filter(i=>(!categoryFilter||i.category===categoryFilter)&&i.name.toLocaleLowerCase("es").includes(query.toLocaleLowerCase("es")));
-  const low=data.items.filter(i=>Number(i.balance)<=Number(i.minimum)).length;
 
   function changeTab(next:Tab){
-    setTab(next);setError("");
+    setTab(next);setError("");if(next==="STOCK"&&tab!=="STOCK")void load();
   }
   function openModal(next:InventoryModal,item?:Item,movement?:"COUNT"|"OUT"){
     setItemId(item?String(item.id):"");setInitialMovement(movement);setError("");setNotice("");setModal(next);
@@ -241,14 +246,6 @@ export default function InventoryPage(){
       <div className="flex flex-wrap items-center justify-between gap-3"><h1 className="text-2xl font-extrabold sm:text-3xl">Inventario y compras</h1><button type="button" onClick={()=>void load()} disabled={loading||busy} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/25 px-3 alento-ui-control disabled:opacity-50"><RefreshCcw size={16}/>Actualizar</button></div>
       <p className="mt-1 alento-ui-body text-white/85">Control de insumos, entradas de mercancía y pagos vinculados a Caja.</p>
     </header>
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-      {[
-        {name:"Referencias",value:String(data.items.length),Icon:Boxes,accent:"border-l-amber-400",tone:"bg-amber-50 text-amber-800"},
-        {name:"Bebidas",value:String(data.items.filter(i=>i.category==="Bebidas").length),Icon:Milk,accent:"border-l-red-500",tone:"bg-red-50 text-red-700"},
-        {name:"En mínimo o agotadas",value:String(low),Icon:AlertTriangle,accent:low?"border-l-amber-400":"border-l-neutral-200",tone:low?"bg-amber-50 text-amber-800":"bg-neutral-100 text-neutral-600"},
-        {name:"Compras por pagar",value:money(data.pending),Icon:ReceiptText,accent:data.pending>0?"border-l-amber-400":"border-l-neutral-200",tone:data.pending>0?"bg-amber-50 text-amber-800":"bg-neutral-100 text-neutral-600"},
-      ].map(({name,value,Icon,accent,tone})=><section key={name} className={"flex min-w-0 items-center gap-2 rounded-xl border border-neutral-200 border-l-[3px] bg-white p-2.5 shadow-sm "+accent}><div className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-lg "+tone}><Icon size={19} aria-hidden="true"/></div><div className="min-w-0"><p className="alento-ui-label text-neutral-600">{name}</p><p className="mt-0.5 alento-ui-status break-words tabular-nums text-neutral-950">{loading?"—":value}</p></div></section>)}
-    </div>
     <nav aria-label="Secciones de inventario" className="flex flex-wrap items-center gap-1 rounded-xl border border-neutral-200 bg-white p-1.5">
       {tabs.map(({id,label:caption,Icon})=><button key={id} type="button" disabled={busy} onClick={()=>changeTab(id)} aria-current={tab===id?"page":undefined} className={"alento-ui-control flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 py-1.5 "+(tab===id?"bg-[#ffcc00] text-neutral-950":"text-neutral-700 hover:bg-neutral-100")}><Icon size={18} aria-hidden="true"/>{caption}</button>)}
       {data.admin&&<button type="button" disabled={busy||loading} className={primary+" ml-auto uppercase tracking-wide shadow-sm hover:brightness-95"} onClick={()=>openModal("CREATE")}><Plus size={18} aria-hidden="true"/>NUEVO INSUMO</button>}
@@ -261,6 +258,7 @@ export default function InventoryPage(){
     )}
     {tab==="LINKS"&&<ProductionWorkspace canConfigure={data.admin} onChanged={()=>{void load();}} direct={<InventoryBeverageLinks beverages={data.beverages} items={data.items} admin={data.admin} busy={busy||loading} save={save}/>}/> }
     {tab==="STOCK"&&<>
+      <InventoryFinancialSummary summary={data.financialSummary??null} loading={loading} selectedCategory={categoryFilter} onCategory={category=>{setCategoryFilter(category);setQuery("");}} onRefresh={()=>void load()}/>
       <section className={panel}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 alento-ui-title"><Package size={20} className="text-[var(--brand-red)]" aria-hidden="true"/>Existencias <span className="alento-ui-label text-neutral-500">({filtered.length})</span></h2>
@@ -292,7 +290,7 @@ export default function InventoryPage(){
       </div>
     </div>}
     {traceItem&&!modal&&<InventoryDialog key={"trace-"+traceItem.id} title={traceItem.name} description="Ficha de trazabilidad del insumo" wide full busy={false} error="" onClose={()=>setTraceItem(null)}>
-      <InventoryItemTrace key={traceItem.id} item={traceItem} categoryBadge={<InventoryCategoryBadge category={traceItem.category}/>} onCostSaved={()=>setNotice("Costo de inventario registrado correctamente.")}/>
+      <InventoryItemTrace key={traceItem.id} item={traceItem} categoryBadge={<InventoryCategoryBadge category={traceItem.category}/>} onCostSaved={()=>{setNotice("Costo de inventario registrado correctamente.");void load();}}/>
       {notice&&<div className="pointer-events-none fixed inset-x-3 top-3 z-[250] sm:left-auto sm:right-4 sm:w-96"><InventoryToast key={"trace:"+notice} message={notice} success onClose={dismissNotice}/></div>}
     </InventoryDialog>}
     {modal&&<InventoryDialog key={modal} title={modal==="EDIT"?"EDITAR INSUMO":modal==="CREATE"?"NUEVO INSUMO":modal==="PURCHASE"?"Registrar ingreso":"Salida / ajuste"} description={modal==="EDIT"?"Corrige los datos de la referencia sin alterar existencias.":modal==="CREATE"?"Crea una referencia de inventario.":modal==="PURCHASE"?"Recibe mercancía y registra su pago en una sola operación.":"Registra una salida o compara existencias físicas."} wide={modal==="PURCHASE"||modal==="COUNT"} busy={busy} error={error} onClose={closeModal}>

@@ -6,6 +6,8 @@ import { requireStaffSession } from "@/lib/auth";
 import { staffAuditActor, writeAuditLog } from "@/lib/auditLog";
 import { assertCashDateEditable, CASH_DATE_CLOSED_ERROR, CASH_SESSION_REQUIRED_ERROR, CASH_MOVEMENT_BEFORE_OPEN_ERROR } from "@/lib/cashRegisterLock";
 import { reportOperationalIncident } from "@/lib/observability";
+import { inventoryValuations } from "@/lib/inventoryValuation";
+import { stockFinancialSummary } from "@/lib/inventoryStockSummary";
 import { INVENTORY_CATEGORIES, INVENTORY_UNITS, INVENTORY_PAYMENT_METHODS, stockKey, stockQuantity, stockDelta, purchaseAmount, purchaseOptionalText, inventoryEquivalence, inventoryStructureEditable } from "@/lib/inventoryPolicy";
 
 const clean = (v: unknown, max = 160) => typeof v === "string" ? v.trim().slice(0,max) : "";
@@ -25,12 +27,28 @@ async function cashPayment(tx: Prisma.TransactionClient, staff: Staff, amount: n
   await writeAuditLog(tx,{actor:staffAuditActor(staff),action:"CASH_EXPENSE_CREATED",entityType:"CASH_EXPENSE",entityId:expense.id,summary:`Pago de compra de inventario #${purchaseId}`,after:expense,source:"api/inventario"});
   return {cashExpenseId:expense.id,paidAt:now,paymentMethod:method};
 }
-export async function GET() {
+const stockItems=(tx:Prisma.TransactionClient)=>tx.inventoryItem.findMany({orderBy:{name:"asc"},include:{_count:{select:{movements:true,purchases:true,costBases:true}},beverageLink:{select:{productId:true}}}});
+async function readStock(includeValuation:boolean){
+  if(includeValuation){
+    try{
+      return await prisma.$transaction(async tx=>{
+        const items=await stockItems(tx);
+        const values=await inventoryValuations(tx,items);
+        const valued=items.map(i=>({category:i.category,balance:i.balance.toFixed(3),minimum:i.minimum.toFixed(3),valuation:values.get(i.id)??{averageCost:null,inventoryValue:null}}));
+        return {items,values,financialSummary:stockFinancialSummary(valued)};
+      },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:20000});
+    }catch{
+      await reportOperationalIncident({level:"ERROR",category:"INVENTORY",code:"INVENTORY_VALUATION_SUMMARY_FAILED",message:"No fue posible consultar la valoración de existencias.",source:"api/inventario"});
+    }
+  }
+  return {items:await stockItems(prisma),values:null,financialSummary:null};
+}
+export async function GET(request:NextRequest) {
   let staff: Staff;
   try { staff = await requireStaffSession(["ADMIN","CASHIER"]); } catch(e) { return fail("Sin acceso.",e instanceof Error && e.message==="FORBIDDEN"?403:401); }
   const admin = staff.roles.includes("ADMIN");
-  const [items,purchases,movements,legacyExpenses,pendingPurchases,beverages,recipes,pizzaRecipes] = await Promise.all([
-    prisma.inventoryItem.findMany({orderBy:{name:"asc"},include:{_count:{select:{movements:true,purchases:true,costBases:true}},beverageLink:{select:{productId:true}}}}),
+  const [stock,purchases,movements,legacyExpenses,pendingPurchases,beverages,recipes,pizzaRecipes] = await Promise.all([
+    readStock(request.nextUrl.searchParams.get("valuation")==="1"),
     prisma.inventoryPurchase.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
     prisma.inventoryMovement.findMany({take:100,orderBy:{id:"desc"},include:{item:{select:{name:true,unit:true}}}}),
     admin ? prisma.cashExpense.findMany({where:{source:"MANUAL",category:{in:["Insumos","Otros"]},inventoryPurchase:{is:null}},take:100,orderBy:{occurredAt:"desc"},select:{id:true,amount:true,category:true,subcategory:true,note:true,occurredAt:true}}) : Promise.resolve([]),
@@ -42,7 +60,7 @@ export async function GET() {
   const recipeRefs=new Set<number>(),outputRefs=new Set<number>();
   for(const r of recipes){const c=r.config as {inputs?:{itemId:number}[];outputs?:{itemId:number}[]};for(const x of c.inputs??[])recipeRefs.add(x.itemId);for(const x of c.outputs??[]){recipeRefs.add(x.itemId);outputRefs.add(x.itemId);}}
   for(const r of pizzaRecipes)for(const line of r.lines as {itemId:number}[])recipeRefs.add(line.itemId);
-  const editableItems=items.map(({_count,beverageLink,...i})=>({...i,canChangeUnit:inventoryStructureEditable(Number(i.balance),Boolean(_count.movements||_count.purchases||_count.costBases),Boolean(beverageLink||recipeRefs.has(i.id))),canRename:!outputRefs.has(i.id)}));
+  const editableItems=stock.items.map(({_count,beverageLink,...i})=>({...i,canChangeUnit:inventoryStructureEditable(Number(i.balance),Boolean(_count.movements||_count.purchases||_count.costBases),Boolean(beverageLink||recipeRefs.has(i.id))),canRename:!outputRefs.has(i.id),...(stock.values?{valuation:stock.values.get(i.id)}:{})}));
   const pending = await prisma.inventoryPurchase.aggregate({where:{paidAt:null},_sum:{amount:true}});
   let cashPaymentAvailable = true;
   try { await assertCashDateEditable(new Date()); }
@@ -50,7 +68,7 @@ export async function GET() {
     if (!(e instanceof Error) || ![CASH_DATE_CLOSED_ERROR,CASH_SESSION_REQUIRED_ERROR,CASH_MOVEMENT_BEFORE_OPEN_ERROR].includes(e.message)) throw e;
     cashPaymentAvailable = false;
   }
-  return NextResponse.json({items:editableItems,purchases,movements,legacyExpenses,pendingPurchases,beverages,admin,cashPaymentAvailable,pending:Number(pending._sum.amount??0)});
+  return NextResponse.json({items:editableItems,purchases,movements,legacyExpenses,pendingPurchases,beverages,admin,cashPaymentAvailable,pending:Number(pending._sum.amount??0),financialSummary:stock.financialSummary},{headers:{"Cache-Control":"private, no-store"}});
 }
 export async function POST(request: NextRequest) {
   let staff: Staff;
