@@ -188,16 +188,24 @@ export default function InventoryPage(){
   const [method,setMethod]=useState("Efectivo");
   const mutation=useRef(false);
   const request=useRef<{payload:string;key:string}|null>(null);
+  const loadSequence=useRef(0);
   const load=useCallback(async()=>{
+    const sequence=++loadSequence.current;
     setLoading(true);
     try{
       const r=await fetch("/api/inventario?valuation=1",{cache:"no-store"});
       const d=await r.json();
       if(!r.ok)throw Error(d.error||"No fue posible consultar el inventario.");
-      setData(d as InventoryData);
+      if(sequence===loadSequence.current)setData(d as InventoryData);
       return true;
-    }catch(e){setError(e instanceof Error?e.message:"No fue posible consultar el inventario.");return false;}
-    finally{setLoading(false);}
+    }catch(e){
+      if(sequence===loadSequence.current){
+        setData(previous=>({...previous,financialSummary:null,items:previous.items.map(i=>({...i,valuation:undefined}))}));
+        setError(e instanceof Error?e.message:"No fue posible consultar el inventario.");
+      }
+      return false;
+    }
+    finally{if(sequence===loadSequence.current)setLoading(false);}
   },[]);
   useEffect(()=>{void load();},[load]);
 
