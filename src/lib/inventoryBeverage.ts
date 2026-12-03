@@ -8,7 +8,7 @@ import { beverageTotals, beverageDeltas, cancellationReturnsStock, preserveDispa
 export class InventoryOrderConflict extends Error {}
 type Tx = Prisma.TransactionClient;
 
-function quantities(value: Prisma.JsonValue): InventoryQuantities {
+function quantities(value: Prisma.JsonValue | undefined): InventoryQuantities {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Registro de inventario inválido.");
   const result: InventoryQuantities = {};
   for (const [key, count] of Object.entries(value)) {
