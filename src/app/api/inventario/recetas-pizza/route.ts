@@ -100,7 +100,11 @@ export async function POST(request:NextRequest){
         return {...r,name:item.name,cost:average==null?null:new Prisma.Decimal(average).times(r.quantity).toFixed(2)};
       });
       const complete=rows.every(r=>r.cost!==null)&&(identity.kind!=="FLAVOR"||Boolean(base?.confirmed&&!baseReview))&&(identity.kind!=="BASE"||Boolean(size?.doughId&&lines.some(r=>r.itemId===size.doughId)))&&(rows.length>0||confirmed)&&!previousReview;
-      return {rows,total:complete?rows.reduce((sum,r)=>sum.plus(r.cost??0),new Prisma.Decimal(0)).toFixed(2):null};
+      const sumCosts=(group:typeof rows)=>group.every(r=>r.cost!==null)?group.reduce((sum,r)=>sum.plus(r.cost??0),new Prisma.Decimal(0)).toFixed(2):null;
+      const baseIds=new Set(inherited.map(r=>r.itemId));
+      const baseCost=identity.kind==="FLAVOR"&&base?.confirmed&&!baseReview?sumCosts(rows.filter(r=>baseIds.has(r.itemId))):null;
+      const flavorCost=identity.kind==="FLAVOR"&&(lines.length>0||confirmed)?sumCosts(rows.filter(r=>!baseIds.has(r.itemId))):null;
+      return {rows,total:complete?sumCosts(rows):null,baseCost,flavorCost};
     },{timeout:30000});
     return json(result);
   }catch(e){

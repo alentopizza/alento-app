@@ -1,5 +1,5 @@
 import { describe,it,expect } from "vitest";
-import { readPizzaRecipeLines,effectiveRecipe,recipeIdentity,eligibleRecipeItem,commercialNeedsReview,effectiveCommercialRecipe,normalizeCommercialLine,flavorRecipeStatus,type PizzaRecipe,type RecipeLine,type RecipeReference,type PizzaRecipeKind } from "./inventoryPizzaRecipePolicy";
+import { readPizzaRecipeLines,effectiveRecipe,recipeIdentity,eligibleRecipeItem,commercialNeedsReview,effectiveCommercialRecipe,normalizeCommercialLine,flavorRecipeStatus,eligibleFlavorItem,flavorLineConflict,type PizzaRecipe,type RecipeLine,type RecipeReference,type PizzaRecipeKind } from "./inventoryPizzaRecipePolicy";
 const items:RecipeReference[]=[
  {id:1,name:"Masa personal",category:"Preparaciones",unit:"unidad"},
  {id:2,name:"Caja 20 x 20",category:"Empaques",unit:"unidad"},
@@ -24,11 +24,15 @@ describe("recetas administrativas de pizza",()=>{
   expect(effectiveRecipe(base,[],"PICKUP")).toEqual(base);
   expect(effectiveRecipe(base,[],"STORE")).toEqual([base[0],base[3]]);
  });
- it("suma o sustituye cantidades heredadas",()=>{
-  const extra=validate("FLAVOR",[line(4,180,"g","ALL","PRODUCTION","REPLACE"),line(7,60,"g")]);
-  expect(effectiveRecipe(base,extra,"DELIVERY").find(r=>r.itemId===4)?.quantity).toBe(180);
-  expect(effectiveRecipe(base,validate("FLAVOR",[line(4,30,"g")]),"DELIVERY").find(r=>r.itemId===4)?.quantity).toBe(180);
-  expect(effectiveRecipe(base,validate("FLAVOR",[line(4,0,"g","ALL","PRODUCTION","REPLACE")]),"STORE").some(r=>r.itemId===4)).toBe(false);
+ it("protege cantidades heredadas y admite únicamente ingredientes propios del sabor",()=>{
+  const extra=validate("FLAVOR",[line(7,60,"g")]);
+  expect(effectiveRecipe(base,extra,"DELIVERY")).toEqual([...base,...extra]);
+  for(const rows of [[line(4,180,"g","ALL","PRODUCTION","REPLACE")],[line(4,30,"g")],[line(4,0,"g","ALL","PRODUCTION","REPLACE")],[line(2,1,"unidad")],[line(5,1,"unidad")],[line(6,1,"unidad")]])expect(()=>validate("FLAVOR",rows)).toThrow();
+  expect(eligibleFlavorItem({id:8,name:"Porta pizza",category:"Suministros",unit:"unidad"},base,[1,5])).toBe(false);
+  expect(eligibleFlavorItem({id:9,name:"Preparación de pollo",category:"Preparaciones",unit:"g"},base,[1,5])).toBe(true);
+  expect(flavorLineConflict(line(7,60,"g"),base,items,[1,5])).toBe(false);
+  expect(flavorLineConflict(line(4,30,"g"),base,items,[1,5])).toBe(true);
+  expect(flavorLineConflict(line(7,60,"g","ALL","PRODUCTION","REPLACE"),base,items,[1,5])).toBe(true);
  });
  it("protege masa, unidades, bebidas y duplicados",()=>{
   for(const rows of [[line(5,1,"unidad")],[line(1,2,"unidad")],[line(1,1,"unidad","STORE")],[line(1,1,"unidad","ALL","PACKAGING")],[...base,line(6,1,"unidad")],[...base,line(4,10,"g")],[...base,line(7,1,"ml")],[...base,line(7,-1,"g")],[line(1,0.5,"unidad")]])expect(()=>validate("BASE",rows)).toThrow();
@@ -83,5 +87,8 @@ describe("estado visual de especialidades por tamaño",()=>{
   expect(flavorRecipeStatus(recipe,{...baseRecipe,confirmed:false},items)).toBe("REVIEW");
   expect(flavorRecipeStatus(recipe,{...baseRecipe,lines:base},items)).toBe("REVIEW");
   expect(flavorRecipeStatus({...recipe,lines:[line(7,20,"g","STORE")]},baseRecipe,items)).toBe("REVIEW");
+  expect(flavorRecipeStatus({...recipe,lines:[line(4,20,"g")]},baseRecipe,items,[1,5])).toBe("REVIEW");
+  expect(flavorRecipeStatus({...recipe,lines:[line(4,20,"g","ALL","PRODUCTION","REPLACE")]},baseRecipe,items,[1,5])).toBe("REVIEW");
+  expect(flavorRecipeStatus({...recipe,lines:[line(5,1,"unidad")]},baseRecipe,items,[1,5])).toBe("REVIEW");
  });
 });

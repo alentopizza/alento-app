@@ -27,6 +27,15 @@ export function recipeIdentity(body:Record<string,unknown>){
 export function eligibleRecipeItem(item:RecipeReference){
   return ["Ingredientes","Suministros","Empaques","Preparaciones","Otros insumos"].includes(item.category)&&["g","ml","unidad"].includes(item.unit);
 }
+// La base del tamaño es la única fuente de sus cantidades. Una especialidad
+// puede agregar únicamente ingredientes/preparaciones culinarias no heredados.
+export function eligibleFlavorItem(item:RecipeReference,base:RecipeLine[],doughIds:number[]){
+  return eligibleRecipeItem(item)&&["Ingredientes","Preparaciones"].includes(item.category)&&!doughIds.includes(item.id)&&!base.some(r=>r.itemId===item.id);
+}
+export function flavorLineConflict(line:Pick<RecipeLine,"itemId"|"mode">,base:RecipeLine[],items:RecipeReference[],doughIds:number[]){
+  const item=items.find(i=>i.id===line.itemId);
+  return line.mode!=="ADD"||!item||!eligibleFlavorItem(item,base,doughIds);
+}
 export function readPizzaRecipeLines(kind:PizzaRecipeKind,raw:unknown,items:RecipeReference[],base:RecipeLine[],doughIds:number[],expectedDoughId:number|null,confirmed:boolean):RecipeLine[]{
   if(!Array.isArray(raw)||raw.length>100)throw new PizzaRecipeError("Lista de insumos inválida.");
   const seen=new Set<number>();
@@ -37,16 +46,15 @@ export function readPizzaRecipeLines(kind:PizzaRecipeKind,raw:unknown,items:Reci
     if(!item||!eligibleRecipeItem(item)||item.unit!==r.unit)throw new PizzaRecipeError("Referencia no disponible o unidad modificada.");
     if(seen.has(itemId))throw new PizzaRecipeError("No repitas el mismo insumo dentro de una receta.");
     seen.add(itemId);
-    const mode=r.mode==="REPLACE"?"REPLACE":r.mode==="ADD"?"ADD":null;
-    const inherited=base.find(b=>b.itemId===itemId);
-    if(!mode||mode==="REPLACE"&&(kind!=="FLAVOR"||!inherited))throw new PizzaRecipeError("Solo puedes sustituir una referencia de la base en una especialidad.");
+    if(r.mode!=="ADD")throw new PizzaRecipeError("No se pueden sustituir las cantidades de la base. Modifica Bases por tamaño.");
+    const mode="ADD" as const;
+    if(kind==="FLAVOR"&&!eligibleFlavorItem(item,base,doughIds))throw new PizzaRecipeError("La especialidad solo admite ingredientes propios del sabor, no masas, empaques, suministros ni referencias de la base: "+item.name+".");
     if(doughIds.includes(itemId)&&kind!=="SIDE"&&(kind!=="BASE"||itemId!==expectedDoughId))throw new PizzaRecipeError("La masa del tamaño se configura exclusivamente en su base.");
     const condition=CONDITIONS.find(c=>c===r.condition);
     const phase=r.phase==="PRODUCTION"||r.phase==="PACKAGING"?r.phase:null;
     if(!condition||!phase)throw new PizzaRecipeError("Define la condición y etapa de consumo.");
     let quantity:number;
-    try{quantity=stockQuantity(r.quantity,item.unit,mode==="REPLACE");}catch{throw new PizzaRecipeError("Cantidad inválida para "+item.name+".");}
-    if(mode==="REPLACE"&&inherited&&(condition!==inherited.condition||phase!==inherited.phase))throw new PizzaRecipeError("Una sustitución conserva la condición y etapa de la base.");
+    try{quantity=stockQuantity(r.quantity,item.unit);}catch{throw new PizzaRecipeError("Cantidad inválida para "+item.name+".");}
     if(kind==="BASE"&&itemId===expectedDoughId&&(quantity!==1||condition!=="ALL"||phase!=="PRODUCTION"||item.unit!=="unidad"))throw new PizzaRecipeError("La base debe usar una masa de su tamaño, en todos los pedidos.");
     return {itemId,quantity,unit:item.unit,condition,mode,phase};
   });
@@ -87,8 +95,8 @@ export function effectiveCommercialRecipe(base:RecipeLine[],extra:RecipeLine[],i
 }
 
 // Estado de presentación de una especialidad para un tamaño concreto.
-export function flavorRecipeStatus(recipe:PizzaRecipe|undefined,base:PizzaRecipe|undefined,items:RecipeReference[]){
+export function flavorRecipeStatus(recipe:PizzaRecipe|undefined,base:PizzaRecipe|undefined,items:RecipeReference[],doughIds:number[]=[]){
   if(!recipe)return "PENDING" as const;
-  if(commercialNeedsReview(recipe.lines,items)||!base?.confirmed||commercialNeedsReview(base.lines,items))return "REVIEW" as const;
+  if(commercialNeedsReview(recipe.lines,items)||!base?.confirmed||commercialNeedsReview(base.lines,items)||recipe.lines.some(r=>flavorLineConflict(r,base.lines,items,doughIds)))return "REVIEW" as const;
   return recipe.confirmed?"CONFIRMED" as const:"DRAFT" as const;
 }
