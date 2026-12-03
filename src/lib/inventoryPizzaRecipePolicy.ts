@@ -85,3 +85,10 @@ export function commercialNeedsReview(lines:RecipeLine[],items:RecipeReference[]
 export function effectiveCommercialRecipe(base:RecipeLine[],extra:RecipeLine[],items:RecipeReference[]){
   return effectiveRecipe(base.map(r=>normalizeCommercialLine(r,items)),extra.map(r=>normalizeCommercialLine(r,items)),"DELIVERY");
 }
+
+// Estado de presentación de una especialidad para un tamaño concreto.
+export function flavorRecipeStatus(recipe:PizzaRecipe|undefined,base:PizzaRecipe|undefined,items:RecipeReference[]){
+  if(!recipe)return "PENDING" as const;
+  if(commercialNeedsReview(recipe.lines,items)||!base?.confirmed||commercialNeedsReview(base.lines,items))return "REVIEW" as const;
+  return recipe.confirmed?"CONFIRMED" as const:"DRAFT" as const;
+}

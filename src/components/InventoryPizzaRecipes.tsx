@@ -1,13 +1,13 @@
 "use client";
 import { useCallback,useEffect,useRef,useState } from "react";
-import { Pizza,Layers3,Plus,Trash2,Calculator,Save,RefreshCcw,Utensils,ChefHat,CheckCircle2 } from "lucide-react";
+import { Pizza,Layers3,Plus,Trash2,Calculator,Save,RefreshCcw,Utensils,ChefHat,CheckCircle2,ChevronRight,Clock3,Pencil,AlertCircle } from "lucide-react";
 import { InventoryItemPicker } from "@/components/InventoryItemPicker";
 import { InventoryToast } from "@/components/InventoryOverlays";
-import { eligibleRecipeItem,effectiveCommercialRecipe,commercialPhase,commercialNeedsReview,normalizeCommercialLine,CONDITIONS_LABEL,type RecipeLine,type PizzaRecipe,type PizzaRecipeKind } from "@/lib/inventoryPizzaRecipePolicy";
+import { eligibleRecipeItem,effectiveCommercialRecipe,commercialPhase,commercialNeedsReview,normalizeCommercialLine,flavorRecipeStatus,CONDITIONS_LABEL,type RecipeLine,type PizzaRecipe,type PizzaRecipeKind } from "@/lib/inventoryPizzaRecipePolicy";
 
 type Item={id:number;name:string;category:string;unit:string;balance:string};
 type Size={id:number;name:string;diameterCm:number;weight:number|null;doughId:number|null};
-type Target={id:number;name:string;description?:string|null;variants?:{id:number;name:string}[]};
+type Target={id:number;name:string;imageUrl?:string|null;description?:string|null;variants?:{id:number;name:string}[]};
 type Data={sizes:Size[];sides:Target[];flavors:Target[];modifiers:Target[];crusts:(Target&{prices:{sizeId:number}[]})[];items:Item[];doughIds:number[];recipes:PizzaRecipe[]};
 type DraftLine=Omit<RecipeLine,"itemId"|"quantity">&{itemId:string;quantity:string;rowKey:number};
 type Estimate={rows:(RecipeLine&{name:string;cost:string|null})[];total:string|null};
@@ -112,7 +112,8 @@ export function InventoryPizzaRecipes({kind,onChanged,dirty,onDirty,onBusy}:{kin
   const targets=kind==="BASE"?[{id:0,name:"Base"}]:kind==="FLAVOR"?data?.flavors??[]:kind==="SIDE"?data?.sides??[]:kind==="MODIFIER"?data?.modifiers??[]:(data?.crusts??[]).filter(c=>c.prices.some(p=>p.sizeId===size?.id));
   const target=targets.find(t=>t.id===targetId)??targets[0];
   const progressNames:Record<PizzaRecipeKind,string>={BASE:"Base",FLAVOR:"Especialidades",CRUST:"Bordes",SIDE:"Acompañantes",MODIFIER:"Adicionales"};
-  const reviewed=targets.filter(t=>data?.recipes.some(r=>r.key===keyFor(kind,size?.id??0,t.id)&&r.confirmed&&!commercialNeedsReview(r.lines,data.items))).length;
+  const flavorBase=data?.recipes.find(r=>r.key===keyFor("BASE",size?.id??0,0));
+  const reviewed=targets.filter(t=>data&&(kind==="FLAVOR"?flavorRecipeStatus(data.recipes.find(r=>r.key===keyFor("FLAVOR",size?.id??0,t.id)),flavorBase,data.items)==="CONFIRMED":data.recipes.some(r=>r.key===keyFor(kind,size?.id??0,t.id)&&r.confirmed&&!commercialNeedsReview(r.lines,data.items)))).length;
   const progress=progressNames[kind]+" "+reviewed+"/"+targets.length;
   async function saved(message:string){setNotice(message);await load();onChanged();}
   return <section className="min-w-0 space-y-3">
@@ -122,7 +123,28 @@ export function InventoryPizzaRecipes({kind,onChanged,dirty,onDirty,onBusy}:{kin
         const ready=data.recipes.some(r=>r.key===keyFor("BASE",s.id,0)&&r.confirmed&&!commercialNeedsReview(r.lines,data.items));
         return <button key={s.id} type="button" aria-pressed={size?.id===s.id} disabled={editorBusy} onClick={()=>{if(size?.id!==s.id)navigate(()=>{setSizeId(s.id);setTargetId(0);});}} className={"overflow-hidden rounded-xl border-2 bg-white text-left shadow-sm "+(size?.id===s.id?"border-[#ffcc00]":"border-neutral-200")}><div className="flex items-center gap-2 bg-neutral-950 p-3 text-white"><Pizza size={25} className="shrink-0 text-[#ffcc00]"/><div><p className="alento-ui-status uppercase">{s.name}</p><p className="alento-ui-label text-[#ffcc00]">{s.diameterCm} CM{s.weight!=null?" · "+s.weight+" G":""}</p></div></div><div className={"flex items-center gap-1.5 p-2 alento-ui-label uppercase "+(ready?"text-emerald-800":"text-amber-800")}>{ready?<CheckCircle2 size={15}/>:<ChefHat size={15}/>} {ready?"Base confirmada":"Base por configurar"}</div></button>;
       })}</div>}
-      {kind!=="BASE"&&kind!=="SIDE"&&<div className="rounded-xl border border-neutral-200 bg-white p-3"><label><span className={label}>Seleccionar {kind==="FLAVOR"?"especialidad":kind==="MODIFIER"?"adicional":"borde"}</span><select className={field+" mt-1"} value={target?.id??""} disabled={editorBusy} onChange={e=>navigate(()=>setTargetId(Number(e.target.value)))}>{!targets.length&&<option value="">No hay opciones disponibles</option>}{targets.map(t=><option key={t.id} value={t.id}>{t.name} · {data.recipes.some(r=>r.key===keyFor(kind,size?.id??0,t.id)&&r.confirmed&&!commercialNeedsReview(r.lines,data.items))?"CONFIRMADA":"PENDIENTE"}</option>)}</select></label></div>}
+      {kind==="FLAVOR"&&<section aria-label="Especialidades del tamaño seleccionado" className="space-y-2 rounded-xl border border-neutral-200 bg-white p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Pizza size={21} className="text-red-700"/><h3 className="alento-ui-title uppercase">Especialidades · {size?.name??"Selecciona tamaño"}</h3></div><span className="rounded-md bg-neutral-100 px-2 py-1 alento-ui-control font-semibold">{reviewed}/{targets.length} configuradas</span></div>
+        {!data.flavors.length?<p className="alento-ui-body text-neutral-600">No hay especialidades activas en el menú.</p>:<div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {data.flavors.map(s=>{
+            const active=target?.id===s.id;
+            const recipe=data.recipes.find(r=>r.key===keyFor("FLAVOR",size?.id??0,s.id));
+            const status=flavorRecipeStatus(recipe,flavorBase,data.items);
+            const style=status==="CONFIRMED"?{label:"Configurada",tone:"bg-emerald-50 text-emerald-800",Icon:CheckCircle2}:status==="DRAFT"?{label:"Borrador",tone:"bg-blue-50 text-blue-800",Icon:Pencil}:status==="REVIEW"?{label:"Por revisar",tone:"bg-amber-50 text-amber-900",Icon:AlertCircle}:{label:"Pendiente",tone:"bg-amber-50 text-amber-900",Icon:Clock3};
+            return <button key={s.id} type="button" aria-pressed={active} disabled={editorBusy||!size} onClick={()=>{if(!active)navigate(()=>setTargetId(s.id));}} className={"flex min-h-[68px] min-w-0 items-center gap-2 rounded-xl border-2 p-2 text-left shadow-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:opacity-50 "+(active?"border-red-600 bg-red-50":"border-neutral-200 bg-white hover:border-amber-400 hover:bg-amber-50/40")}>
+              <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-amber-50 text-amber-900"><Pizza size={25} aria-hidden="true"/>
+                {s.imageUrl&&(
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={s.imageUrl} alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-contain" onError={e=>{e.currentTarget.style.display="none";}}/>
+                )}
+              </span>
+              <span className="min-w-0 flex-1"><strong className="block break-words alento-ui-status uppercase leading-tight">{s.name}</strong><span className={"mt-1 inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 alento-ui-label uppercase "+style.tone}><style.Icon size={13} className="shrink-0" aria-hidden="true"/>{style.label}</span></span>
+              <ChevronRight size={17} className={"shrink-0 "+(active?"text-red-700":"text-neutral-400")} aria-hidden="true"/>
+            </button>;
+          })}
+        </div>}
+      </section>}
+      {(kind==="MODIFIER"||kind==="CRUST")&&<div className="rounded-xl border border-neutral-200 bg-white p-3"><label><span className={label}>Seleccionar {kind==="MODIFIER"?"adicional":"borde"}</span><select className={field+" mt-1"} value={target?.id??""} disabled={editorBusy} onChange={e=>navigate(()=>setTargetId(Number(e.target.value)))}>{!targets.length&&<option value="">No hay opciones disponibles</option>}{targets.map(t=><option key={t.id} value={t.id}>{t.name} · {data.recipes.some(r=>r.key===keyFor(kind,size?.id??0,t.id)&&r.confirmed&&!commercialNeedsReview(r.lines,data.items))?"CONFIRMADA":"PENDIENTE"}</option>)}</select></label></div>}
       {size&&target?<RecipeEditor key={keyFor(kind,size.id,target.id)+":"+version} data={data} size={size} kind={kind} target={target} onSaved={saved} onDirty={onDirty} onBusy={editorStatus} progress={progress} onRefresh={()=>navigate(()=>void load())}/>:<div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-white p-4 alento-ui-body text-neutral-600"><p>No hay tamaños o productos activos para configurar.</p><button type="button" className={button} disabled={editorBusy} onClick={()=>navigate(()=>void load())}><RefreshCcw size={16}/>Actualizar</button></div>}
     </>}
     {notice&&<div className="pointer-events-none fixed inset-x-3 top-3 z-[250] sm:left-auto sm:right-4 sm:w-96"><InventoryToast message={notice} success onClose={dismiss}/></div>}

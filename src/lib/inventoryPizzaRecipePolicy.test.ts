@@ -1,5 +1,5 @@
 import { describe,it,expect } from "vitest";
-import { readPizzaRecipeLines,effectiveRecipe,recipeIdentity,eligibleRecipeItem,commercialNeedsReview,effectiveCommercialRecipe,normalizeCommercialLine,type RecipeLine,type RecipeReference,type PizzaRecipeKind } from "./inventoryPizzaRecipePolicy";
+import { readPizzaRecipeLines,effectiveRecipe,recipeIdentity,eligibleRecipeItem,commercialNeedsReview,effectiveCommercialRecipe,normalizeCommercialLine,flavorRecipeStatus,type PizzaRecipe,type RecipeLine,type RecipeReference,type PizzaRecipeKind } from "./inventoryPizzaRecipePolicy";
 const items:RecipeReference[]=[
  {id:1,name:"Masa personal",category:"Preparaciones",unit:"unidad"},
  {id:2,name:"Caja 20 x 20",category:"Empaques",unit:"unidad"},
@@ -67,5 +67,21 @@ describe("recetas comerciales unificadas y acompañantes",()=>{
   expect(normalizeCommercialLine(line(2,1,"unidad"),items).phase).toBe("PACKAGING");
   expect(base[1].condition).toBe("TAKEAWAY");
   expect(effectiveCommercialRecipe(base,[line(4,180,"g","ALL","PRODUCTION","REPLACE")],items).find(r=>r.itemId===4)?.quantity).toBe(180);
+ });
+});
+
+describe("estado visual de especialidades por tamaño",()=>{
+ const recipe:PizzaRecipe={key:"FLAVOR:1:7",kind:"FLAVOR",sizeId:1,targetId:7,revision:1,confirmed:true,lines:[]};
+ const baseRecipe:PizzaRecipe={key:"BASE:1:0",kind:"BASE",sizeId:1,targetId:0,revision:1,confirmed:true,lines:[line(1,1,"unidad"),line(4,150,"g")]};
+ it("distingue pendiente, borrador y configurada",()=>{
+  expect(flavorRecipeStatus(undefined,baseRecipe,items)).toBe("PENDING");
+  expect(flavorRecipeStatus({...recipe,confirmed:false},baseRecipe,items)).toBe("DRAFT");
+  expect(flavorRecipeStatus(recipe,baseRecipe,items)).toBe("CONFIRMED");
+ });
+ it("no muestra configurada cuando la base o las condiciones requieren revisión",()=>{
+  expect(flavorRecipeStatus(recipe,undefined,items)).toBe("REVIEW");
+  expect(flavorRecipeStatus(recipe,{...baseRecipe,confirmed:false},items)).toBe("REVIEW");
+  expect(flavorRecipeStatus(recipe,{...baseRecipe,lines:base},items)).toBe("REVIEW");
+  expect(flavorRecipeStatus({...recipe,lines:[line(7,20,"g","STORE")]},baseRecipe,items)).toBe("REVIEW");
  });
 });

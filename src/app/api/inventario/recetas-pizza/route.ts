@@ -17,7 +17,7 @@ const sizeKey:Record<number,string>={20:"personal",27:"mediana",36:"grande",41:"
 async function catalog(tx:Tx){
   const [sizes,flavors,modifiers,crusts,items,dough,recipes,sides]=await Promise.all([
     tx.pizzaSize.findMany({where:{active:true},orderBy:[{sortOrder:"asc"},{id:"asc"}],select:{id:true,name:true,diameterCm:true}}),
-    tx.product.findMany({where:{active:true,type:"PIZZA_SINGLE",category:{slug:"pizzas"}},orderBy:{name:"asc"},select:{id:true,name:true}}),
+    tx.product.findMany({where:{active:true,type:"PIZZA_SINGLE",category:{slug:"pizzas"}},orderBy:[{sortOrder:"asc"},{name:"asc"},{id:"asc"}],select:{id:true,name:true,imageUrl:true}}),
     tx.product.findMany({where:{active:true,type:"MODIFIER",category:{slug:"ingredientes"}},orderBy:{name:"asc"},select:{id:true,name:true}}),
     tx.pizzaCrust.findMany({where:{active:true},orderBy:{sortOrder:"asc"},select:{id:true,name:true,prices:{select:{sizeId:true}}}}),
     tx.inventoryItem.findMany({orderBy:{name:"asc"},select:{id:true,name:true,category:true,unit:true,balance:true}}),
