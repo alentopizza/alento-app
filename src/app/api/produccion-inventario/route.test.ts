@@ -1,8 +1,10 @@
 import { NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks=vi.hoisted(()=>({session:vi.fn(),recipes:vi.fn(),batches:vi.fn(),items:vi.fn()}));
+const mocks=vi.hoisted(()=>({session:vi.fn(),recipes:vi.fn(),batches:vi.fn(),items:vi.fn(),transaction:vi.fn(),valuation:vi.fn()}));
 vi.mock("@/lib/prisma",()=>({prisma:{
+  $transaction:mocks.transaction,
   inventoryProductionRecipe:{findMany:mocks.recipes},
   inventoryProductionBatch:{findMany:mocks.batches},
   inventoryItem:{findMany:mocks.items},
@@ -10,8 +12,9 @@ vi.mock("@/lib/prisma",()=>({prisma:{
 vi.mock("@/lib/auth",()=>({requireStaffSession:mocks.session}));
 vi.mock("@/lib/auditLog",()=>({staffAuditActor:vi.fn(),writeAuditLog:vi.fn()}));
 vi.mock("@/lib/observability",()=>({reportOperationalIncident:vi.fn()}));
-vi.mock("@/lib/inventoryValuation",()=>({inventoryValuation:vi.fn()}));
-import { GET } from "./route";
+vi.mock("@/lib/inventoryValuation",()=>({inventoryValuation:mocks.valuation}));
+import { GET, POST } from "./route";
+import { INPUT_SLOTS, OUTPUTS } from "@/lib/inventoryProductionPolicy";
 
 const row={itemId:1,name:"Harina",unit:"g",quantity:"1000",balance:"5000",cost:"3000",averageCost:"3",recipeUnit:"g",recipeQuantity:1000,gramsPerLiter:null};
 const output={itemId:2,name:"Masa",unit:"unidad",quantity:"5",balance:"0",cost:"3000",averageCost:null,weight:190};
@@ -61,4 +64,33 @@ describe("consulta de lotes de producción",()=>{
     expect(mocks.session).toHaveBeenCalledWith(["ADMIN","KITCHEN"]);
     expect(mocks.batches).not.toHaveBeenCalled();
   });
+});
+
+describe("producción con faltantes contables",()=>{
+ it("permite revisar y registrar ADN con insumos en cero y resultado negativo, sin inventar costo",async()=>{
+  mocks.session.mockResolvedValue({roles:["ADMIN"],userId:1,name:"Admin"});
+  const inputs=INPUT_SLOTS.ADN.map((s,i)=>({key:s.key,itemId:i+1,recipeUnit:s.unit}));
+  const outputs=OUTPUTS.ADN.map((s,i)=>({key:s.key,itemId:100+i}));
+  const items=[...INPUT_SLOTS.ADN.map((s,i)=>({id:i+1,name:s.label,unit:s.unit,category:"Ingredientes",balance:new Prisma.Decimal(i===0?0:100000),gramsPerLiter:null})),...OUTPUTS.ADN.map((s,i)=>({id:100+i,name:s.name,unit:s.unit,category:"Preparaciones",balance:new Prisma.Decimal(-100)}))];
+  const update=vi.fn(async({where,data})=>{const item=items.find(i=>i.id===where.id)!;item.balance=item.balance.plus(data.balance.increment);return item;});
+  const create=vi.fn(async({data})=>({id:1,...data}));
+  const tx={$executeRaw:vi.fn(),$queryRaw:vi.fn(),inventoryProductionRecipe:{findUnique:vi.fn().mockResolvedValue({revision:1,config:{inputs,outputs}})},inventoryItem:{findMany:vi.fn().mockResolvedValue(items),update},inventoryProductionBatch:{findUnique:vi.fn().mockResolvedValue(null),create},inventoryMovement:{create:vi.fn(async({data})=>({id:2,...data}))}};
+  mocks.transaction.mockImplementation(async cb=>cb(tx));
+  mocks.valuation.mockResolvedValue({averageCost:"1.000000000000",lastMovementId:null,basisId:null});
+  const payload={kind:"ADN",scale:"1",yieldGrams:"1000"};
+  const send=(body:Record<string,unknown>)=>POST(new NextRequest("http://localhost/api/produccion-inventario",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}));
+  const review=await send({action:"PREVIEW",...payload});
+  expect(review.status).toBe(200);
+  const plan=await review.json();
+  expect(plan.completeCost).toBe(false);
+  expect(plan.inputs[0].cost).toBeNull();
+  const post={action:"POST",...payload,requestKey:"production-test-0001",previewHash:plan.previewHash,confirmed:true};
+  expect((await send(post)).status).toBe(400);
+  expect(create).not.toHaveBeenCalled();
+  expect((await send({...post,acceptUnknownCost:true})).status).toBe(200);
+  expect(items[0].balance.lt(0)).toBe(true);
+  expect(items.find(i=>i.id===100)?.balance.toNumber()).toBe(900);
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(tx.inventoryMovement.create).toHaveBeenCalledTimes(inputs.length+outputs.length);
+ });
 });

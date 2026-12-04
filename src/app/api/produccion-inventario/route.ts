@@ -90,9 +90,10 @@ async function buildPlan(tx:Tx,kind:ProductionKind,body:Record<string,unknown>){
     let converted:number;
     try{converted=convertInventoryQuantity(row.quantity,recipeUnit,item.unit,item.gramsPerLiter?.toString()??null);}catch(e){throw new ProductionInputError(item.name+": "+(e instanceof Error?e.message:"Conversión inválida."));}
     const quantity=new Prisma.Decimal(converted);
-    if(item.balance.lt(quantity))throw new ProductionInputError("Existencias insuficientes: "+item.name+".");
+    // El faltante contable no impide registrar una transformación física real.
+    // No atribuir costo acreditado a cantidades que aún no figuran en existencias.
     const valuation=await inventoryValuation(tx,item.id,item.balance);
-    const cost=valuation.averageCost===null?null:quantity.times(valuation.averageCost).toFixed(2);
+    const cost=item.balance.lt(quantity)||valuation.averageCost===null?null:quantity.times(valuation.averageCost).toFixed(2);
     inputs.push({itemId:item.id,name:item.name,unit:item.unit,recipeUnit,recipeQuantity:row.quantity,gramsPerLiter:item.gramsPerLiter?.toString()??null,quantity:quantity.toFixed(3),balance:item.balance.toFixed(3),lastMovementId:valuation.lastMovementId,basisId:valuation.basisId,averageCost:valuation.averageCost,cost});
   }
   const known=inputs.every(r=>r.cost!==null);
@@ -101,7 +102,7 @@ async function buildPlan(tx:Tx,kind:ProductionKind,body:Record<string,unknown>){
   const outputs=[];
   for(const [i,row] of plan.outputs.entries()){
     const item=items.find(x=>x.id===row.itemId)!;
-    if(item.category!=="Preparaciones"||item.balance.lt(0))throw new ProductionInputError("Revisa el saldo de "+item.name+" antes de producir.");
+    if(item.category!=="Preparaciones")throw new ProductionInputError("Referencia de resultado inválida: "+item.name+".");
     const valuation=await inventoryValuation(tx,item.id,item.balance);
     outputs.push({itemId:item.id,name:item.name,unit:item.unit,quantity:new Prisma.Decimal(row.quantity).toFixed(3),balance:item.balance.toFixed(3),lastMovementId:valuation.lastMovementId,basisId:valuation.basisId,averageCost:valuation.averageCost,cost:allocated===null?null:costText(allocated[i]),weight:row.weight});
   }
