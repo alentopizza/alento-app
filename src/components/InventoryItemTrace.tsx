@@ -8,7 +8,7 @@ import { TRACE_KINDS, type TraceView } from "@/lib/inventoryTracePolicy";
 
 type Item={id:number;name:string;category:string;unit:string;balance:string;minimum:string};
 type DetailItem=Item&{beverageLink:{active:boolean;activatedAt:string}|null};
-type Summary={boughtQuantity:string;boughtAmount:string;purchaseCount:number;paidAmount:string;pendingAmount:string;salesOut:string;salesReturned:string;manualOut:string;averageCost:string|null;inventoryValue:string|null;basisId:number|null;lastMovementId:number|null;canSetCost:boolean};
+type Summary={boughtQuantity:string;boughtAmount:string;purchaseCount:number;paidAmount:string;pendingAmount:string;salesOut:string;salesReturned:string;manualOut:string;averageCost:string|null;referenceCost?:string|null;inventoryValue:string|null;basisId:number|null;lastMovementId:number|null;canSetCost:boolean};
 type Movement={voidedAt:string|null;reversalOfId:number|null;canVoid:boolean;voidBlock:string|null;id:number;kind:string;quantity:string;balanceAfter:string;note:string;actorName:string;orderId:number|null;createdAt:string;productionBatchId:number|null;productionCost:string|null;initialUnitCost:string|null;purchase:{id:number;amount:string;quantity:string;invoice:string|null;supplier:string;paidAt:string|null;paymentMethod:string|null;cashExpense:{source:string;occurredAt:string}|null}|null};
 type Purchase={movement:{voidedAt:string|null};id:number;quantity:string;amount:string;unitCost:string|null;packages:number|null;supplier:string;condition:string;invoice:string|null;expiresAt:string|null;receivedAt:string;paidAt:string|null;paymentMethod:string|null;cashExpenseId:number|null};
 type TraceResult={item:DetailItem;summary:Summary;page:number;take:number;total:number}&({view:"MOVEMENTS";rows:Movement[]}|{view:"PURCHASES";rows:Purchase[]});
@@ -129,7 +129,7 @@ export function InventoryItemTrace({item,categoryBadge,onCostSaved,onVoided}:{it
     </div>
     <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
       <Metric title="Existencia actual" value={quantity(actual.balance,u)} detail={"STOCK MÍNIMO: "+quantity(actual.minimum,u)} icon={<Boxes size={18} aria-hidden="true"/>} tone={Number(actual.balance)<=Number(actual.minimum)?"bg-amber-50":"bg-emerald-50"}/>
-      <Metric title="Costo unitario promedio" value={summary?summary.averageCost!=null?costMoney(summary.averageCost):Number(actual.balance)<=0?"Sin existencias":"COSTO PENDIENTE":"—"} detail={"POR "+u.toUpperCase()} icon={<Coins size={18} aria-hidden="true"/>} tone="bg-neutral-50"/>
+      <Metric title={summary?.averageCost==null&&summary?.referenceCost!=null?"Último costo conocido":"Costo unitario promedio"} value={summary?summary.averageCost!=null?costMoney(summary.averageCost):summary.referenceCost!=null?costMoney(summary.referenceCost):"SIN COSTO REGISTRADO":"—"} detail={"POR "+u.toUpperCase()} icon={<Coins size={18} aria-hidden="true"/>} tone="bg-neutral-50"/>
       <Metric title="Valor del inventario" value={summary?summary.inventoryValue!=null?money(summary.inventoryValue):Number(actual.balance)<0?"Saldo negativo":"COSTO PENDIENTE":"—"} icon={<Layers3 size={18} aria-hidden="true"/>} tone="bg-amber-50"/>
       <Metric title={u==="unidad"?"Unidades compradas":"Cantidad comprada"} value={summary?quantity(summary.boughtQuantity,u):"—"} icon={<ShoppingCart size={18} aria-hidden="true"/>} tone="bg-sky-50"/>
       <Metric title="Valor de compras" value={summary?money(summary.boughtAmount):"—"} icon={<ReceiptText size={18} aria-hidden="true"/>} tone="bg-violet-50"/>

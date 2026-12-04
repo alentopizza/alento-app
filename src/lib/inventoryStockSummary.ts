@@ -1,5 +1,5 @@
 import { Prisma } from "@prisma/client";
-export type StockValuation={averageCost:string|null;inventoryValue:string|null};
+export type StockValuation={averageCost:string|null;inventoryValue:string|null;referenceCost?:string|null};
 export type ValuedStock={category:string;balance:string;minimum:string;valuation:StockValuation};
 type Bucket={value:Prisma.Decimal;positive:number;valued:number;negative:number};
 const bucket=():Bucket=>({value:new Prisma.Decimal(0),positive:0,valued:0,negative:0});
