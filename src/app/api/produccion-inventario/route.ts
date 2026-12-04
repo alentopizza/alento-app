@@ -91,10 +91,11 @@ async function buildPlan(tx:Tx,kind:ProductionKind,body:Record<string,unknown>){
     try{converted=convertInventoryQuantity(row.quantity,recipeUnit,item.unit,item.gramsPerLiter?.toString()??null);}catch(e){throw new ProductionInputError(item.name+": "+(e instanceof Error?e.message:"Conversión inválida."));}
     const quantity=new Prisma.Decimal(converted);
     // El faltante contable no impide registrar una transformación física real.
-    // No atribuir costo acreditado a cantidades que aún no figuran en existencias.
+    // El costo conocido permite costear el lote aunque falte registrar existencias.
     const valuation=await inventoryValuation(tx,item.id,item.balance);
-    const cost=item.balance.lt(quantity)||valuation.averageCost===null?null:quantity.times(valuation.averageCost).toFixed(2);
-    inputs.push({itemId:item.id,name:item.name,unit:item.unit,recipeUnit,recipeQuantity:row.quantity,gramsPerLiter:item.gramsPerLiter?.toString()??null,quantity:quantity.toFixed(3),balance:item.balance.toFixed(3),lastMovementId:valuation.lastMovementId,basisId:valuation.basisId,averageCost:valuation.averageCost,cost});
+    const inputUnitCost=valuation.averageCost??valuation.referenceCost??null;
+    const cost=inputUnitCost===null?null:quantity.times(inputUnitCost).toFixed(2);
+    inputs.push({itemId:item.id,name:item.name,unit:item.unit,recipeUnit,recipeQuantity:row.quantity,gramsPerLiter:item.gramsPerLiter?.toString()??null,quantity:quantity.toFixed(3),balance:item.balance.toFixed(3),lastMovementId:valuation.lastMovementId,basisId:valuation.basisId,averageCost:valuation.averageCost,inputUnitCost,cost});
   }
   const known=inputs.every(r=>r.cost!==null);
   const totalCost=known?inputs.reduce((sum,r)=>sum.plus(r.cost??0),new Prisma.Decimal(0)).toFixed(2):null;

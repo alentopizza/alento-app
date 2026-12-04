@@ -76,7 +76,7 @@ describe("producción con faltantes contables",()=>{
   const create=vi.fn(async({data})=>({id:1,...data}));
   const tx={$executeRaw:vi.fn(),$queryRaw:vi.fn(),inventoryProductionRecipe:{findUnique:vi.fn().mockResolvedValue({revision:1,config:{inputs,outputs}})},inventoryItem:{findMany:vi.fn().mockResolvedValue(items),update},inventoryProductionBatch:{findUnique:vi.fn().mockResolvedValue(null),create},inventoryMovement:{create:vi.fn(async({data})=>({id:2,...data}))}};
   mocks.transaction.mockImplementation(async cb=>cb(tx));
-  mocks.valuation.mockResolvedValue({averageCost:"1.000000000000",lastMovementId:null,basisId:null});
+  mocks.valuation.mockImplementation(async (_tx,id)=>({averageCost:id===1?null:"1.000000000000",referenceCost:null,lastMovementId:null,basisId:null}));
   const payload={kind:"ADN",scale:"1",yieldGrams:"1000"};
   const send=(body:Record<string,unknown>)=>POST(new NextRequest("http://localhost/api/produccion-inventario",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}));
   const review=await send({action:"PREVIEW",...payload});
@@ -84,6 +84,13 @@ describe("producción con faltantes contables",()=>{
   const plan=await review.json();
   expect(plan.completeCost).toBe(false);
   expect(plan.inputs[0].cost).toBeNull();
+  mocks.valuation.mockImplementation(async (_tx,id)=>({averageCost:id===1?null:"1.000000000000",referenceCost:"1.000000000000",lastMovementId:null,basisId:null}));
+  const costedReview=await send({action:"PREVIEW",...payload});
+  expect(costedReview.status).toBe(200);
+  const costedPlan=await costedReview.json();
+  expect(costedPlan.completeCost).toBe(true);
+  expect(costedPlan.inputs[0].cost).not.toBeNull();
+  mocks.valuation.mockImplementation(async (_tx,id)=>({averageCost:id===1?null:"1.000000000000",referenceCost:null,lastMovementId:null,basisId:null}));
   const post={action:"POST",...payload,requestKey:"production-test-0001",previewHash:plan.previewHash,confirmed:true};
   expect((await send(post)).status).toBe(400);
   expect(create).not.toHaveBeenCalled();

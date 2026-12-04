@@ -91,7 +91,7 @@ export async function POST(request:NextRequest){
       const costs=new Map<number,string|null>();
       for(const item of current){
         const value=await inventoryValuation(tx,item.id,item.balance);
-        costs.set(item.id,value.averageCost);
+        costs.set(item.id,value.averageCost??value.referenceCost);
       }
       const rows=effective.map(r=>{
         const item=current.find(i=>i.id===r.itemId);

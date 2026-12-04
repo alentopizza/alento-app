@@ -42,12 +42,15 @@ function RecipeEditor({data,size,kind,target,onSaved,onDirty,onBusy,progress,onR
   const [estimate,setEstimate]=useState<Estimate|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const lock=useRef(false);
   const [isDirty,setIsDirty]=useState(false);
-  function invalidate(){setEstimate(null);setConfirmed(false);setError("");onDirty(true);setIsDirty(true);}
+  const [autoLoading,setAutoLoading]=useState(false);
+  const [autoError,setAutoError]=useState("");
+  const estimateSequence=useRef(0);
+  function invalidate(){estimateSequence.current++;setAutoLoading(false);setAutoError("");setEstimate(null);setConfirmed(false);setError("");onDirty(true);setIsDirty(true);}
   function update(rowKey:number,patch:Partial<DraftLine>){invalidate();setRows(r=>r.map(x=>x.rowKey===rowKey?{...x,...patch}:x));}
   function add(){invalidate();setRows(r=>[...r,{itemId:"",quantity:"",unit:"",condition:"ALL",mode:"ADD",phase:"PRODUCTION",rowKey:next.current++}]);}
   function remove(id:number){invalidate();setRows(r=>r.filter(x=>x.rowKey!==id));}
   async function run(action:"SAVE"|"ESTIMATE"){
-    if(lock.current)return;lock.current=true;setBusy(true);onBusy(true);setError("");
+    if(lock.current)return;estimateSequence.current++;setAutoLoading(false);setAutoError("");lock.current=true;setBusy(true);onBusy(true);setError("");
     try{
       const lines=rows.map(({itemId,quantity,unit,condition,mode,phase})=>({itemId,quantity,unit,condition,mode,phase}));
       const body={action,kind,sizeId:size.id,targetId:target.id,revision:existing?.revision??0,baseRevision:base?.revision??0,lines,confirmed,reviewUnified};
@@ -60,6 +63,17 @@ function RecipeEditor({data,size,kind,target,onSaved,onDirty,onBusy,progress,onR
   const available=data.items.filter(i=>kind==="FLAVOR"?eligibleFlavorItem(i,inherited,data.doughIds):eligibleRecipeItem(i)&&(kind==="SIDE"||!data.doughIds.includes(i.id)||kind==="BASE"&&i.id===size.doughId));
   const conflicts=kind==="FLAVOR"?rows.filter(r=>r.itemId&&flavorLineConflict({itemId:Number(r.itemId),mode:r.mode},inherited,data.items,data.doughIds)):[];
   const hasConflict=conflicts.length>0;
+  // Al montar o recargar una receta guardada, consultar el mismo estimador del servidor.
+  // No guardar ni bloquear la navegación por una lectura; descartar respuestas obsoletas.
+  useEffect(()=>{
+    if(!existing?.confirmed||isDirty||legacyReview||baseReview||hasStoredConflict||(kind==="SIDE"&&target.variants?.length))return;
+    const sequence=++estimateSequence.current;
+    let active=true;
+    setAutoLoading(true);setAutoError("");
+    const lines=existing.lines.map(r=>normalizeCommercialLine(r,data.items));
+    void request<Estimate>({action:"ESTIMATE",kind,sizeId:size.id,targetId:target.id,revision:existing.revision,baseRevision:base?.revision??0,lines,confirmed:true,reviewUnified:false}).then(value=>{if(active&&sequence===estimateSequence.current)setEstimate(value);}).catch(e=>{if(active&&sequence===estimateSequence.current)setAutoError(e instanceof Error?e.message:"No se pudo actualizar el costo.");}).finally(()=>{if(active&&sequence===estimateSequence.current)setAutoLoading(false);});
+    return ()=>{active=false;};
+  },[existing,base?.revision,baseReview,legacyReview,hasStoredConflict,isDirty,kind,size.id,target.id,target.variants,data.items]);
   // Vista de herencia; el servidor valida y calcula el costo con datos vigentes.
   const localLines:RecipeLine[]=rows.filter(r=>r.itemId&&r.quantity.trim()!==""&&Number.isFinite(Number(r.quantity))).map(r=>({itemId:Number(r.itemId),quantity:Number(r.quantity),unit:r.unit,condition:r.condition,mode:r.mode,phase:r.phase}));
   let summary:RecipeLine[]=[];
@@ -99,15 +113,16 @@ function RecipeEditor({data,size,kind,target,onSaved,onDirty,onBusy,progress,onR
           <button type="button" className={button} disabled={rows.length>=100} onClick={()=>add()}><Plus size={17}/>{kind==="FLAVOR"?"Agregar ingrediente":"Agregar insumo"}</button>
         </>}
       </fieldset>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-2.5"><label className="flex items-center gap-2 alento-ui-body"><input type="checkbox" className="mt-1 accent-yellow-500" disabled={busy||hasConflict||kind==="FLAVOR"&&(!base?.confirmed||baseReview)||legacyReview&&!reviewUnified} checked={confirmed} onChange={e=>{setConfirmed(e.target.checked);setEstimate(null);onDirty(true);setIsDirty(true);}}/><span>Marcar receta como revisada</span></label>
-      <div className="flex flex-wrap justify-end gap-2"><button type="button" className={button} disabled={busy||hasConflict||Boolean(kind==="SIDE"&&target.variants?.length)} onClick={()=>void run("ESTIMATE")}><Calculator size={17}/>Calcular costo</button><button type="button" className={primary} disabled={busy||hasConflict||legacyReview&&!reviewUnified||Boolean(kind==="SIDE"&&target.variants?.length)} onClick={()=>void run("SAVE")}><Save size={17}/>{busy?"Procesando…":confirmed?"Guardar receta confirmada":"Guardar borrador"}</button></div></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-2.5"><label className="flex items-center gap-2 alento-ui-body"><input type="checkbox" className="mt-1 accent-yellow-500" disabled={busy||hasConflict||kind==="FLAVOR"&&(!base?.confirmed||baseReview)||legacyReview&&!reviewUnified} checked={confirmed} onChange={e=>{estimateSequence.current++;setAutoLoading(false);setAutoError("");setConfirmed(e.target.checked);setEstimate(null);onDirty(true);setIsDirty(true);}}/><span>Marcar receta como revisada</span></label>
+      <div className="flex flex-wrap justify-end gap-2"><button type="button" className={button} disabled={busy||hasConflict||Boolean(kind==="SIDE"&&target.variants?.length)} onClick={()=>void run("ESTIMATE")}><Calculator size={17}/>{autoLoading?"Consultando costo…":"Actualizar costo"}</button><button type="button" className={primary} disabled={busy||hasConflict||legacyReview&&!reviewUnified||Boolean(kind==="SIDE"&&target.variants?.length)} onClick={()=>void run("SAVE")}><Save size={17}/>{busy?"Procesando…":confirmed?"Guardar receta confirmada":"Guardar borrador"}</button></div></div>
     </section>
     <aside className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4">
       <div className="flex items-center gap-2"><Calculator size={22} className="text-red-700"/><h3 className="alento-ui-title uppercase">Costo estimado</h3></div>
       {kind==="FLAVOR"&&<div className="divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-neutral-50 px-3"><div className="flex items-center justify-between gap-2 py-3 alento-ui-control"><span>Costo de la base</span><strong>{estimate?.baseCost!=null?money(estimate.baseCost):"—"}</strong></div><div className="flex items-center justify-between gap-2 py-3 alento-ui-control"><span>Costo del sabor</span><strong>{estimate?.flavorCost!=null?money(estimate.flavorCost):"—"}</strong></div></div>}
-      <div className="rounded-xl bg-neutral-950 p-3 text-white"><p className="alento-ui-label uppercase text-neutral-300">{kind==="MODIFIER"||kind==="CRUST"?"Costo adicional":kind==="SIDE"?"Costo por porción":kind==="FLAVOR"?"Costo total por pizza":"Costo de una pizza"}</p><p className="mt-1 text-2xl font-bold text-[#ffcc00]">{estimate?.total!=null?money(estimate.total):estimate?"Costo pendiente":"Por calcular"}</p></div>
+      <div className="rounded-xl bg-neutral-950 p-3 text-white"><p className="alento-ui-label uppercase text-neutral-300">{kind==="MODIFIER"||kind==="CRUST"?"Costo adicional":kind==="SIDE"?"Costo por porción":kind==="FLAVOR"?"Costo total por pizza":"Costo de una pizza"}</p><p className="mt-1 text-2xl font-bold text-[#ffcc00]">{estimate?.total!=null?money(estimate.total):estimate?"Costo pendiente":autoLoading?"Consultando…":autoError?"No disponible":isDirty?"Actualizar costo":"Por calcular"}</p></div>
       <details open={kind!=="FLAVOR"} className="rounded-xl border border-neutral-200 px-3"><summary className="flex cursor-pointer items-center gap-2 py-3 alento-ui-control font-semibold"><List size={18}/>Detalle de costos</summary><div className="divide-y divide-neutral-100">{(estimate?.rows??summary).map(r=><div key={r.itemId+":"+r.phase} className="flex items-start justify-between gap-2 py-2"><div className="min-w-0"><p className="alento-ui-control font-semibold">{data.items.find(i=>i.id===r.itemId)?.name??"Referencia #"+r.itemId}</p><p className="alento-ui-label text-neutral-600">{quantity(r.quantity)} {unit(r.unit)} · {r.phase==="PACKAGING"?"EMPAQUE":"PRODUCCIÓN"}</p></div><p className="alento-ui-control font-semibold">{("cost" in r)&&typeof r.cost==="string"?money(r.cost):"—"}</p></div>)}</div></details>
-      <p className="border-t border-neutral-100 pt-3 alento-ui-body text-neutral-600">Aplica a todos los pedidos. Costo promedio vigente; si falta una valoración, el total queda pendiente.</p>
+      {autoError&&<p role="alert" className="alento-ui-body text-amber-900">{autoError} Usa Actualizar costo para reintentar.</p>}
+      <p className="border-t border-neutral-100 pt-3 alento-ui-body text-neutral-600">Costo estimado vigente para todos los pedidos. Usa el promedio o último costo acreditado, independiente del saldo. Se actualiza al abrir o guardar una receta confirmada. Si falta un costo, el total queda pendiente.</p>
     </aside>
   </div>;
 }
